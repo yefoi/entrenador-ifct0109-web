@@ -412,5 +412,5 @@ const guardiaLab = (() => {
       "<dt>" + escapeHtml(label) + "</dt><dd>" + escapeHtml(value) + "</dd>").join("") + "</dl>";
   }
 
-  return { levels, helpNote, checklist, form, validate, ticket, ticketView };
+  return { levels, helpNote, workspace, requireArgs, checklist, form, validate, ticket, ticketView };
 })();

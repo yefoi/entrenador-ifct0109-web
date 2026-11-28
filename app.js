@@ -97,7 +97,56 @@ function progressSummary() {
 }
 
 function updateHeader() {
-  document.querySelector("#top-progress").textContent = progressSummary().percent + "% completado";
+  document.querySelector("#top-progress").textContent = playerProgress().xp + " XP";
+}
+
+const ranks = [
+  { title: "Aprendiz", points: 0 },
+  { title: "Operador", points: 250 },
+  { title: "Analista", points: 600 },
+  { title: "Guardia", points: 1100 },
+  { title: "Especialista", points: 1700 },
+  { title: "Experto", points: 2400 }
+];
+
+function playerProgress() {
+  const linux = linuxLab.stats(progress.linux);
+  const moduleXp = modules.reduce((sum, module) => {
+    const { lessons, lab, score } = moduleCounts(module);
+    return sum + lessons * 15 + (lab ? 90 : 0) + (score >= passThreshold ? 80 : 0);
+  }, 0);
+  const xp = moduleXp + linux.xp + (progress.scores.final >= passThreshold ? 120 : 0);
+  const index = ranks.findLastIndex(rank => xp >= rank.points);
+  return { xp, rank: ranks[index], nextRank: ranks[index + 1], linux };
+}
+
+function playerCard(player, showLink = true) {
+  const { xp, rank, nextRank } = player;
+  const percent = nextRank ? (xp - rank.points) / (nextRank.points - rank.points) * 100 : 100;
+  return '<section class="card player-card"><div class="player-top"><span class="rank-emblem">' + icon("shield") +
+    '</span><div><p class="eyebrow">Tu rango</p><h2>' + rank.title + '</h2></div></div>' +
+    '<div class="xp-line"><strong>' + xp + ' XP</strong><span>' + (nextRank ? nextRank.points + ' XP' : "Rango máximo") +
+    '</span></div>' + bar(Math.round(percent), "Avance de rango") +
+    '<p class="rank-next">' + (nextRank ? "Siguiente rango · " + nextRank.title : "Has alcanzado el último rango.") +
+    '</p>' + (showLink ? '<a class="text-link" href="#progreso">Ver mis logros</a>' : '') + '</section>';
+}
+
+function achievementPanel(player, course) {
+  const { xp, linux } = player;
+  const achievements = [
+    ["check", "Primer paso", "Completa tu primera actividad.", xp > 0],
+    ["terminal", "Consola lista", "Resuelve los ocho retos de Fundamentos.", linux.solved[0] === 8],
+    ["activity", "Turno completo", "Cierra los cinco casos de guardia.", linux.solved[1] === 5],
+    ["servers", "Operaciones completadas", "Resuelve los seis retos de Operaciones.", linux.solved[2] === 6],
+    ["book", "Ruta de estudio", "Completa las 25 actividades del itinerario.", course.done === course.total],
+    ["trophy", "Repaso superado", "Alcanza un 60 % o más en el repaso general.", progress.scores.final >= passThreshold]
+  ];
+  const unlocked = achievements.filter(([, , , done]) => done).length;
+  return '<section class="achievement-panel"><div class="section-head"><div><h2>Logros</h2><p>' +
+    unlocked + ' de ' + achievements.length + ' desbloqueados</p></div></div><div class="achievement-grid">' +
+    achievements.map(([symbol, title, text, done]) => '<article class="card achievement' + (done ? ' unlocked' : '') +
+      '"><span class="emblem ' + (done ? 'lime' : 'inactive') + '">' + icon(done ? symbol : "lock") +
+      '</span><div><h3>' + title + '</h3><p>' + text + '</p></div></article>').join("") + '</div></section>';
 }
 
 function pill(text, style = "") {
@@ -147,21 +196,27 @@ function stat(symbol, color, value, label) {
 function home() {
   const stats = progressSummary();
   const next = nextActivity();
-  return '<section class="hero"><div class="hero-copy"><p class="eyebrow"><span></span> PROYECTO INDEPENDIENTE</p>' +
-    '<h1>Entrena en seguridad<br class="desktop-break"> informática</h1><p>Repasa conceptos, resuelve casos defensivos y comprueba lo que has aprendido.</p>' +
-    '<a class="button hero-button" href="' + next.url + '">' + next.label + '</a></div></section>' +
+  const player = playerProgress();
+  const linux = player.linux;
+  const linuxDone = linux.solved.reduce((total, value) => total + value, 0);
+  const linuxPath = linux.next ? "#bandit/" + linux.next : "#bandit";
+  return '<div class="dashboard-top"><section class="hero"><div class="hero-copy"><p class="eyebrow"><span></span> Proyecto independiente</p>' +
+    '<h1>Entrena en<br class="desktop-break"> ciberseguridad<span class="hero-cursor" aria-hidden="true">_</span></h1>' +
+    '<p>Resuelve casos defensivos, practica en la terminal y pon a prueba lo aprendido.</p>' +
+    '<div class="hero-actions"><a class="button hero-button" href="' + next.url + '">' + next.label +
+    '</a><a class="button secondary" href="' + linuxPath + '">Abrir terminal</a></div></div></section>' + playerCard(player) + '</div>' +
     '<div class="stats-grid" aria-label="Resumen del progreso">' +
-    stat("layers", "blue", stats.completedModules + " / 5", "Módulos completados") +
-    stat("lab", "mint", stats.labs + " / 5", "Prácticas resueltas") +
-    stat("chart", "violet", stats.percent + "%", "Progreso del itinerario") + '</div>' +
-    '<section><div class="section-head"><div><h2>Itinerario de aprendizaje</h2><p>Cinco áreas de seguridad, con lecciones, una práctica y una autoevaluación en cada una.</p></div>' +
-    '<a class="text-link" href="#modulos">Ver módulos</a></div><div class="module-grid">' + modules.map(moduleCard).join("") +
-    '</div></section><section class="featured card"><div class="emblem blue">' + icon("terminal") +
-    '</div><div><h2>Retos de Linux</h2><p>Practica comandos, SSH y casos de guardia en una terminal simulada.</p></div>' +
-    '<a class="button secondary" href="#bandit">Abrir laboratorio</a></section>' +
+    stat("layers", "mint", stats.done + " / " + stats.total, "Actividades completadas") +
+    stat("terminal", "blue", linuxDone + " / " + linux.total, "Retos Linux resueltos") +
+    stat("lab", "gold", stats.labs + " / 5", "Prácticas resueltas") + '</div>' +
+    '<div class="mission-shortcuts"><section class="featured card"><div class="emblem mint">' + icon("terminal") +
+    '</div><div><h2>Retos Linux</h2><p>' + (linux.next ? "Siguiente reto · " + linux.next : "Todos los retos resueltos") + '</p></div>' +
+    '<a class="button secondary" href="' + linuxPath + '">Abrir laboratorio</a></section>' +
     '<section class="featured card"><div class="emblem gold">' + icon("clipboard") +
-    '</div><div><h2>Repaso general</h2><p>Repasa las cinco áreas en una sesión de diez preguntas.</p></div>' +
-    '<a class="button secondary" href="#test/final">Hacer el repaso</a></section>';
+    '</div><div><h2>Repaso general</h2><p>Diez preguntas de las cinco áreas.</p></div>' +
+    '<a class="button secondary" href="#test/final">Hacer el repaso</a></section></div>' +
+    '<section><div class="section-head"><div><h2>Itinerario de aprendizaje</h2><p>Cinco áreas de seguridad, con lecciones, una práctica y una autoevaluación en cada una.</p></div>' +
+    '<a class="text-link" href="#modulos">Ver módulos</a></div><div class="module-grid">' + modules.map(moduleCard).join("") + '</div></section>';
 }
 
 function moduleList() {
@@ -229,7 +284,9 @@ function testsList() {
 
 function progressPage() {
   const stats = progressSummary();
+  const player = playerProgress();
   return header("Seguimiento", "Mi progreso", "Tu avance se guarda en este navegador. Puedes volver a las actividades para repasar.") +
+    '<div class="profile-grid">' + playerCard(player, false) + achievementPanel(player, stats) + '</div>' +
     '<section class="card tracking"><div><h2>Avance del itinerario</h2><p>' + stats.done + " de " + stats.total +
     ' actividades completadas</p></div><strong>' + stats.percent + '%</strong>' + bar(stats.percent, "Progreso total") + '</section>' +
     '<section class="card resource-card"><h2>Avance por módulo</h2><ul>' +
@@ -241,7 +298,9 @@ function progressPage() {
     (progress.scores.final === undefined ? "Pendiente" : "Mejor resultado " + progress.scores.final + "%") +
     '</p></div><a class="button secondary" href="#test/final">Abrir repaso</a></section>' +
     '<section class="card tracking progress-note"><div><h2>Retos de Linux</h2><p>' + linuxLab.summary(progress.linux) +
-    '</p></div><a class="button secondary" href="#bandit">Abrir laboratorio</a></section>' + linuxLab.skillProgress(progress.linux);
+    '</p></div><a class="button secondary" href="#bandit">Abrir laboratorio</a></section>' + linuxLab.skillProgress(progress.linux) +
+    '<details class="card linux-hints xp-help"><summary>Cómo se gana XP</summary><p>Lección leída, 15 XP. Práctica resuelta, 90 XP. Autoevaluación de módulo superada, 80 XP. Repaso general superado, 120 XP.</p>' +
+    '<p>Los retos de Linux dan 45, 80 o 100 XP según el bloque. Cada variante de repaso da 25 XP la primera vez que la resuelves.</p></details>';
 }
 
 function aboutPage() {

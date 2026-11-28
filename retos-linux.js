@@ -97,7 +97,8 @@ const linuxLab = (() => {
         files: { "/home/guardia/control.txt": file("Control de guardia\nEstado: REVISION-OK\n") }
       }
     },
-    ...guardiaLab.levels
+    ...guardiaLab.levels,
+    ...operationsLab.levels
   ];
 
   const help = [
@@ -321,8 +322,47 @@ const linuxLab = (() => {
     if (checklist) checklist.innerHTML = guardiaLab.checklist(state.scenario);
   }
 
-  function levelLinks(index) {
-    return levels.map((level, position) => {
+  const groups = [
+    { title: "Fundamentos", from: 0, to: 8 },
+    { title: "Casos de guardia", from: 8, to: 13 },
+    { title: "Operaciones", from: 13, to: levels.length }
+  ];
+
+  const reviewPoints = 25;
+
+  function rewardFor(index) {
+    return index < 8 ? 45 : index < 13 ? 80 : 100;
+  }
+
+  function reviewCredited(records, id) {
+    return records["repaso/" + id] === true || Array.isArray(records["ticket/" + id + "/repaso"]);
+  }
+
+  function stats(records) {
+    let xp = 0;
+    let reviews = 0;
+    const solved = groups.map(group => {
+      let count = 0;
+      for (let index = group.from; index < group.to; index++) {
+        const id = index + 1;
+        if (records[id] === true) {
+          count++;
+          xp += rewardFor(index);
+          if (levels[index].build && reviewCredited(records, id)) {
+            xp += reviewPoints;
+            reviews++;
+          }
+        }
+      }
+      return count;
+    });
+    const next = levels.findIndex((_, index) => records[index + 1] !== true);
+    return { xp, reviews, solved, total: levels.length, next: next + 1 };
+  }
+
+  function levelLinks(index, group) {
+    return levels.slice(group.from, group.to).map((level, offset) => {
+      const position = group.from + offset;
       const open = position <= nextIndex() || isDone(position);
       const current = index === position;
       const label = '<span class="level-number">' + (position + 1) + "</span><span>" + level.title + "</span>" +
@@ -330,6 +370,16 @@ const linuxLab = (() => {
           open ? "" : '<span class="level-locked"><span class="visually-hidden">Bloqueado</span>' + icon("lock") + "</span>");
       return "<li>" + (open ? '<a href="#bandit/' + (position + 1) + '"' + (current ? ' aria-current="step"' : "") + ">" + label + "</a>" :
         '<span class="locked-level">' + label + "</span>") + "</li>";
+    }).join("");
+  }
+
+  function groupList(index) {
+    return groups.map(group => {
+      const count = levels.slice(group.from, group.to).filter((_, offset) => isDone(group.from + offset)).length;
+      const open = index >= group.from && index < group.to;
+      return '<details class="level-group"' + (open ? " open" : "") + '><summary>' + group.title +
+        '<span>' + count + '/' + (group.to - group.from) + '</span></summary><ol class="level-list" start="' +
+        (group.from + 1) + '">' + levelLinks(index, group) + '</ol></details>';
     }).join("");
   }
 
@@ -343,14 +393,16 @@ const linuxLab = (() => {
     ["Análisis de registros", [4, 5, 10]],
     ["Integridad y recuperación", [6, 12]],
     ["SSH y validación de HTTPS", [7, 8, 11]],
-    ["Diagnóstico y cierre de incidencias", [13]]
+    ["Diagnóstico y cierre de incidencias", [13, 19]],
+    ["Operación de servicios", [14, 15, 16]],
+    ["Filtrado y confianza de software", [17, 18]]
   ];
 
   function skillProgress(records) {
     return '<section class="card resource-card"><h2>Habilidades practicadas</h2><ul>' + skills.map(([title, steps]) => {
       const done = steps.filter(step => records[step] === true).length;
-      const advanced = steps.at(-1);
-      const hasReview = advanced > 8 && records[advanced] === true;
+      const advanced = steps.findLast(step => step > 8 && records[step] === true);
+      const hasReview = advanced !== undefined;
       const hasWork = done > 0;
       const label = hasReview ? "Repasar con otros datos" : "Volver al reto";
       const route = hasReview ? advanced + "/repaso" : steps.find(step => records[step] === true);
@@ -372,7 +424,8 @@ const linuxLab = (() => {
     const repeat = state.review
       ? '<button class="button secondary" type="button" data-linux-reset>Repetir repaso</button>'
       : state.scenario ? '<a class="button secondary" href="#bandit/' + (state.index + 1) + '/repaso">Repasar con otros datos</a>' : "";
-    return '<div class="linux-solved" id="linux-solved" tabindex="-1"><strong>' + title + '</strong><p>' +
+    return '<div class="linux-solved" id="linux-solved" tabindex="-1"><strong>' + title +
+      '</strong><span class="xp-tag">' + (state.review ? reviewPoints : rewardFor(state.index)) + ' XP</span><p>' +
       escapeHtml(level.explanation) + '</p></div>' +
       guardiaLab.ticketView(completed[ticketKey(state.index, state.review)]) +
       '<div class="guard-actions">' + (state.review ? "" : next) + repeat + '</div>';
@@ -395,18 +448,22 @@ const linuxLab = (() => {
     const hints = scenario?.hints ?? level.hints;
     const count = completedCount(records);
     const currentProgress = summary(records);
+    const rewardLabel = review && reviewCredited(records, index + 1)
+      ? "XP de repaso ya ganada"
+      : "+" + (review ? reviewPoints : rewardFor(index)) + " XP al resolver";
     const answerView = solved ? solvedChallenge(level, count) : scenario ? guardiaLab.form(scenario) :
       '<form id="linux-answer"><label for="challenge-answer">' + escapeHtml(level.question) + '</label><div class="answer-entry">' +
       '<input id="challenge-answer" name="answer" maxlength="80" required autocomplete="off" autocapitalize="off" spellcheck="false"><button class="button primary" type="submit">Comprobar respuesta</button></div>' +
       '<p class="linux-answer-error" id="linux-answer-error" role="status"></p></form>';
     return '<header class="page-title linux-heading"><div><p class="eyebrow">Laboratorio · Linux y SSH</p><h1>Retos de Linux</h1>' +
-      '<p>Practica Linux y SSH en una terminal simulada y aplica lo aprendido a casos de guardia.</p></div>' +
+      '<p>' + levels.length + ' retos de terminal, desde comandos básicos hasta operaciones de seguridad.</p></div>' +
       '<a class="button secondary" href="' + officialUrl + '" target="_blank" rel="noopener noreferrer">Bandit en OverTheWire</a></header>' +
       '<div class="linux-layout"><aside class="card level-panel"><h2>Itinerario de retos</h2><p class="level-progress">' + currentProgress + "</p>" +
-      bar(count / levels.length * 100, currentProgress) + '<ol class="level-list">' + levelLinks(index) + '</ol></aside>' +
+      bar(count / levels.length * 100, currentProgress) + groupList(index) + '</aside>' +
       '<div class="linux-content"><section class="card challenge-brief"><p class="eyebrow">' +
       (review ? "Repaso · Otros datos" : "Reto " + (index + 1) + " de " + levels.length) +
-      "</p><h2>" + escapeHtml(level.title) + "</h2><p>" + escapeHtml(level.task) + "</p>" +
+      '</p><h2>' + escapeHtml(level.title) + '</h2><p>' + escapeHtml(level.task) + '</p>' +
+      (!solved ? '<span class="xp-tag">' + rewardLabel + '</span>' : '') +
       (scenario && !solved ? '<div id="guard-checklist">' + guardiaLab.checklist(scenario) + '</div>' : "") + '</section>' +
       '<section class="terminal-panel" aria-labelledby="terminal-title"><header class="terminal-top"><h2 id="terminal-title">' +
       icon("terminal") + ' Terminal simulada</h2><button class="terminal-reset" type="button" data-linux-reset>Reiniciar terminal</button></header>' +
@@ -446,8 +503,10 @@ const linuxLab = (() => {
       document.querySelector("#linux-answer-error").textContent = error;
       return true;
     }
-    if (state.review) state.reviewFinished = true;
-    else completed[state.index + 1] = true;
+    if (state.review) {
+      state.reviewFinished = true;
+      completed["repaso/" + (state.index + 1)] = true;
+    } else completed[state.index + 1] = true;
     const ticket = scenario && guardiaLab.ticket(scenario, formData);
     if (ticket) completed[ticketKey(state.index, state.review)] = ticket;
     save();
@@ -481,8 +540,8 @@ const linuxLab = (() => {
   }
 
   function revealCurrentLevel() {
-    const list = document.querySelector(".level-list");
-    const active = list?.querySelector('[aria-current="step"]');
+    const active = document.querySelector('.level-list a[aria-current="step"]');
+    const list = active?.closest(".level-list");
     if (!active || list.scrollWidth <= list.clientWidth) return;
     const viewport = list.getBoundingClientRect();
     const item = active.getBoundingClientRect();
@@ -498,5 +557,5 @@ const linuxLab = (() => {
     terminal: state.remote ? "ssh-simulado" : "local", output: state.output.at(-1)?.result ?? state.message
   } : { mode: "fuera del laboratorio" });
 
-  return { view, summary, skillProgress, submit, reset, historyKeys, revealCurrentLevel };
+  return { view, summary, stats, skillProgress, submit, reset, historyKeys, revealCurrentLevel };
 })();
