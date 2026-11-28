@@ -98,7 +98,8 @@ const linuxLab = (() => {
       }
     },
     ...guardiaLab.levels,
-    ...operationsLab.levels
+    ...operationsLab.levels,
+    ...specialistLab.levels
   ];
 
   const help = [
@@ -325,13 +326,14 @@ const linuxLab = (() => {
   const groups = [
     { title: "Fundamentos", from: 0, to: 8 },
     { title: "Casos de guardia", from: 8, to: 13 },
-    { title: "Operaciones", from: 13, to: levels.length }
+    { title: "Operaciones", from: 13, to: 19 },
+    { title: "Especialización", from: 19, to: levels.length }
   ];
 
   const reviewPoints = 25;
 
   function rewardFor(index) {
-    return index < 8 ? 45 : index < 13 ? 80 : 100;
+    return index < 8 ? 45 : index < 13 ? 80 : index < 19 ? 100 : 125;
   }
 
   function reviewCredited(records, id) {
@@ -393,9 +395,10 @@ const linuxLab = (() => {
     ["Análisis de registros", [4, 5, 10]],
     ["Integridad y recuperación", [6, 12]],
     ["SSH y validación de HTTPS", [7, 8, 11]],
-    ["Diagnóstico y cierre de incidencias", [13, 19]],
-    ["Operación de servicios", [14, 15, 16]],
-    ["Filtrado y confianza de software", [17, 18]]
+    ["Diagnóstico y cierre de incidencias", [13, 19, 24, 27]],
+    ["Operación de servicios", [14, 15, 16, 21, 22]],
+    ["Filtrado y confianza de software", [17, 18, 25]],
+    ["Cuentas y custodia", [20, 23, 26]]
   ];
 
   function skillProgress(records) {

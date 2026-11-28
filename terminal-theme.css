@@ -220,10 +220,6 @@ h3 { letter-spacing: -.015em; }
   .player-top { align-items: flex-start; flex-direction: column; gap: .5rem; }
   .hero::before { left: 28%; }
   .hero::after { background: linear-gradient(90deg, #101525 0%, #101525f8 34%, #10152585 65%, #1015250f 100%); }
-  .site-header { position: static; }
-  .site-header-inner { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .48rem .7rem; }
-  .site-header .top-progress { grid-column: 2; grid-row: 1; justify-self: end; }
-  #primary-nav { grid-column: 1 / -1; justify-content: flex-start; flex-wrap: wrap; gap: .16rem .25rem; }
   .level-list li > a, .locked-level { border-color: #38475d; }
 }
 @media (max-width: 680px) {
@@ -246,4 +242,53 @@ h3 { letter-spacing: -.015em; }
   .hero h1 { font-size: clamp(2.6rem, 10.8vw, 3.55rem); }
   .achievement-grid { grid-template-columns: minmax(0,1fr); }
   .featured .button { margin-left: 0; }
+}
+
+
+.mini-game-module { margin-top: 1.5rem; }
+.mini-game-module .section-head { margin-bottom: .65rem; }
+.mini-game-card { display: flex; flex-direction: column; align-items: start; min-width: 0; padding: 1rem; }
+.mini-game-card .topic-label { color: #cdbef2; }
+.mini-game-card h3 { margin-bottom: .4rem; }
+.mini-game-card .muted { flex: 1; margin-bottom: .9rem; font-size: .92rem; }
+.mini-game-tracking .xp-tag { margin: 0; }
+.mini-game-board { max-width: 920px; padding: clamp(1rem, 3vw, 1.6rem); }
+.game-instructions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .55rem; padding-bottom: .8rem; margin-bottom: 1rem; border-bottom: 1px solid var(--border); color: var(--muted); }
+.game-instructions .xp-tag { margin: 0; }
+.game-prompt { margin-bottom: .7rem; }
+.game-categories, .game-clues { display: grid; gap: .55rem; }
+.game-categories { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.game-clues { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.game-clues .button, .game-steps .button, .game-queue .button { display: block; width: 100%; text-align: left; }
+.game-clues button, .game-categories button { min-height: 44px; }
+.game-clues .button[aria-pressed="true"] { background: #2c4136; color: #e5f7d2; border: 1px solid #92be73; box-shadow: inset 3px 0 #a4d67e; }
+.game-feedback { margin: .68rem 0; padding: .55rem .65rem; border: 1px solid var(--border); border-radius: 4px; background: #232b3c; }
+.game-feedback:empty { display: none; }
+.game-actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: .85rem; }
+.game-actions .button:disabled, .game-categories .button:disabled { background: #252e40; color: #9eabc1; border-color: #3d4960; }
+.game-order { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
+.game-order > div { min-width: 0; min-height: 180px; padding: .75rem; border: 1px solid var(--border); background: #181f2f; }
+.game-order h2 { margin-bottom: .65rem; font-size: 1.36rem; }
+.game-steps, .game-queue { display: grid; gap: .45rem; }
+.game-queue { margin: 0; padding-inline-start: 1.4rem; }
+.game-queue li::marker { font: 600 .9rem var(--mono); color: var(--accent); }
+.game-queue .button { background: #2a3a34; border-color: #547458; }
+.game-queue .button:hover { background: #334939; }
+.game-empty { padding: .4rem 0; }
+.mini-game-result .game-score strong { font-size: clamp(2rem, 5vw, 3rem); }
+
+.mission-shortcuts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1050px) {
+  .site-header { position: static; }
+  .site-header-inner { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .48rem .7rem; }
+  .site-header .top-progress { grid-column: 2; grid-row: 1; justify-self: end; }
+  #primary-nav { grid-column: 1 / -1; justify-content: flex-start; flex-wrap: wrap; gap: .16rem .25rem; }
+  .mission-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+  .mission-shortcuts, .game-order, .game-clues { grid-template-columns: minmax(0, 1fr); gap: .6rem; }
+  .game-order > div { min-height: auto; }
+}
+@media (max-width: 520px) {
+  .game-categories { grid-template-columns: minmax(0, 1fr); }
 }

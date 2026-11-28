@@ -14,6 +14,7 @@ const paths = {
   check:'<path d="m5 12 4 4L19 6"/>',
   layers:'<path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/>',
   terminal:'<path d="m5 7 5 5-5 5m8 0h6"/>',
+  gamepad:'<path d="M7 7h10a4 4 0 0 1 4 3.7l.4 3.9a2.5 2.5 0 0 1-4.3 1.9L15 14H9l-2.1 2.5a2.5 2.5 0 0 1-4.3-1.9l.4-3.9A4 4 0 0 1 7 7zM8 10v3m-1.5-1.5h3m6.5-.5h.01m2 2h.01"/>',
   lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/>',
   trophy:'<path d="M8 4h8v6a4 4 0 0 1-8 0V4Zm0 2H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-4 1h8"/>'
 };
@@ -38,6 +39,7 @@ const navItems = [
   ["inicio", "home", "Inicio"],
   ["modulos", "book", "Módulos"],
   ["practicas", "lab", "Prácticas"],
+  ["minijuegos", "gamepad", "Minijuegos"],
   ["bandit", "terminal", "Retos Linux"],
   ["evaluaciones", "clipboard", "Repaso"],
   ["progreso", "chart", "Mi progreso"]
@@ -51,10 +53,11 @@ function readProgress() {
       lessons: saved?.lessons ?? {},
       labs: saved?.labs ?? {},
       scores: saved?.scores ?? {},
-      linux: saved?.linux ?? {}
+      linux: saved?.linux ?? {},
+      games: saved?.games ?? {}
     };
   } catch {
-    return { lessons: {}, labs: {}, scores: {}, linux: {} };
+    return { lessons: {}, labs: {}, scores: {}, linux: {}, games: {} };
   }
 }
 
@@ -106,18 +109,21 @@ const ranks = [
   { title: "Analista", points: 600 },
   { title: "Guardia", points: 1100 },
   { title: "Especialista", points: 1700 },
-  { title: "Experto", points: 2400 }
+  { title: "Experto", points: 2400 },
+  { title: "Maestría", points: 3400 },
+  { title: "Mentor", points: 4400 }
 ];
 
 function playerProgress() {
   const linux = linuxLab.stats(progress.linux);
+  const games = miniGames.stats(progress.games);
   const moduleXp = modules.reduce((sum, module) => {
     const { lessons, lab, score } = moduleCounts(module);
     return sum + lessons * 15 + (lab ? 90 : 0) + (score >= passThreshold ? 80 : 0);
   }, 0);
-  const xp = moduleXp + linux.xp + (progress.scores.final >= passThreshold ? 120 : 0);
+  const xp = moduleXp + linux.xp + games.xp + (progress.scores.final >= passThreshold ? 120 : 0);
   const index = ranks.findLastIndex(rank => xp >= rank.points);
-  return { xp, rank: ranks[index], nextRank: ranks[index + 1], linux };
+  return { xp, rank: ranks[index], nextRank: ranks[index + 1], linux, games };
 }
 
 function playerCard(player, showLink = true) {
@@ -132,12 +138,14 @@ function playerCard(player, showLink = true) {
 }
 
 function achievementPanel(player, course) {
-  const { xp, linux } = player;
+  const { xp, linux, games } = player;
   const achievements = [
     ["check", "Primer paso", "Completa tu primera actividad.", xp > 0],
     ["terminal", "Consola lista", "Resuelve los ocho retos de Fundamentos.", linux.solved[0] === 8],
     ["activity", "Turno completo", "Cierra los cinco casos de guardia.", linux.solved[1] === 5],
     ["servers", "Operaciones completadas", "Resuelve los seis retos de Operaciones.", linux.solved[2] === 6],
+    ["shield", "Especialización completada", "Resuelve los ocho retos de Especialización.", linux.solved[3] === 8],
+    ["gamepad", "Minijuegos al completo", "Completa los 15 minijuegos.", games.completed === games.total],
     ["book", "Ruta de estudio", "Completa las 25 actividades del itinerario.", course.done === course.total],
     ["trophy", "Repaso superado", "Alcanza un 60 % o más en el repaso general.", progress.scores.final >= passThreshold]
   ];
@@ -209,7 +217,10 @@ function home() {
     stat("layers", "mint", stats.done + " / " + stats.total, "Actividades completadas") +
     stat("terminal", "blue", linuxDone + " / " + linux.total, "Retos Linux resueltos") +
     stat("lab", "gold", stats.labs + " / 5", "Prácticas resueltas") + '</div>' +
-    '<div class="mission-shortcuts"><section class="featured card"><div class="emblem mint">' + icon("terminal") +
+    '<div class="mission-shortcuts"><section class="featured card"><div class="emblem violet">' + icon("gamepad") +
+    '</div><div><h2>Minijuegos</h2><p>' + player.games.completed + ' de ' + player.games.total + ' completados</p></div>' +
+    '<a class="button secondary" href="#minijuegos">Ver juegos</a></section>' +
+    '<section class="featured card"><div class="emblem mint">' + icon("terminal") +
     '</div><div><h2>Retos Linux</h2><p>' + (linux.next ? "Siguiente reto · " + linux.next : "Todos los retos resueltos") + '</p></div>' +
     '<a class="button secondary" href="' + linuxPath + '">Abrir laboratorio</a></section>' +
     '<section class="featured card"><div class="emblem gold">' + icon("clipboard") +
@@ -246,7 +257,7 @@ function modulePage(module) {
     '</ul></section><section class="card resource-card"><h2>Práctica y autoevaluación</h2><ul>' +
     row("lab", module.lab.title, module.lab.steps.length + " decisiones · " + module.lab.time + " min", pathTo(module, "/practica"), "Practicar", count.lab ? pill("Resuelta", "success") : "") +
     row("clipboard", "Autoevaluación del módulo", module.quiz.length + " preguntas · corrección al finalizar", pathTo(module, "/test"), "Empezar", count.score === undefined ? "" : pill("Mejor " + count.score + "%", count.score >= passThreshold ? "success" : "")) +
-    "</ul></section>";
+    "</ul></section>" + miniGames.moduleSection(module, progress.games);
 }
 
 function lessonPage(module, index) {
@@ -298,14 +309,17 @@ function progressPage() {
     (progress.scores.final === undefined ? "Pendiente" : "Mejor resultado " + progress.scores.final + "%") +
     '</p></div><a class="button secondary" href="#test/final">Abrir repaso</a></section>' +
     '<section class="card tracking progress-note"><div><h2>Retos de Linux</h2><p>' + linuxLab.summary(progress.linux) +
-    '</p></div><a class="button secondary" href="#bandit">Abrir laboratorio</a></section>' + linuxLab.skillProgress(progress.linux) +
+    '</p></div><a class="button secondary" href="#bandit">Abrir laboratorio</a></section>' +
+    '<section class="card tracking progress-note"><div><h2>Minijuegos</h2><p>' + player.games.completed + ' de ' +
+    player.games.total + ' minijuegos completados</p></div><a class="button secondary" href="#minijuegos">Abrir minijuegos</a></section>' +
+    linuxLab.skillProgress(progress.linux) +
     '<details class="card linux-hints xp-help"><summary>Cómo se gana XP</summary><p>Lección leída, 15 XP. Práctica resuelta, 90 XP. Autoevaluación de módulo superada, 80 XP. Repaso general superado, 120 XP.</p>' +
-    '<p>Los retos de Linux dan 45, 80 o 100 XP según el bloque. Cada variante de repaso da 25 XP la primera vez que la resuelves.</p></details>';
+    '<p>Cada minijuego da 60 XP la primera vez. Los retos de Linux dan 45, 80, 100 o 125 XP según el bloque. Cada variante de repaso da 25 XP la primera vez que la resuelves.</p></details>';
 }
 
 function aboutPage() {
   return header("Proyecto independiente", "Sobre el entrenador", "Una herramienta personal para practicar seguridad informática y compartir ejercicios con compañeros.") +
-    '<article class="card reading"><section><h2>Tu progreso</h2><p>En el itinerario cuentan las lecciones leídas, las prácticas resueltas y las autoevaluaciones de módulo con al menos un 60 %. El repaso general y los retos de Linux tienen su propio seguimiento en este navegador.</p></section>' +
+    '<article class="card reading"><section><h2>Tu progreso</h2><p>En el itinerario cuentan las lecciones leídas, las prácticas resueltas y las autoevaluaciones de módulo con al menos un 60 %. El repaso general, los minijuegos y los retos de Linux tienen su propio seguimiento en este navegador.</p></section>' +
     '<section><h2>Referencias</h2><p>El guion de la especialidad IFCT0109 sirvió como referencia para organizar los temas.</p><ul class="reference-list">' +
     '<li><a href="https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final">NIST SP 800-53, controles de seguridad y privacidad</a></li>' +
     '<li><a href="https://csrc.nist.gov/pubs/sp/800/61/r3/final">NIST SP 800-61 Rev. 3, respuesta a incidentes</a></li>' +
@@ -420,6 +434,7 @@ function currentView(route) {
   const {page, module, subpage, value, code} = route;
   if (page === "modulos") return moduleList();
   if (page === "practicas") return labList();
+  if (page === "minijuegos") return miniGames.view(code, subpage, progress.games);
   if (page === "bandit") return linuxLab.view(code, subpage, progress.linux);
   if (page === "evaluaciones") return testsList();
   if (page === "progreso") return progressPage();
@@ -514,6 +529,7 @@ function submitExercise(event) {
 }
 
 function handleAction(event) {
+  if (miniGames.handleAction(event, saveProgress, render)) return;
   if (linuxLab.reset(event, render)) return;
   const button = event.target.closest("button");
   if (!button) return;
@@ -551,4 +567,9 @@ window.addEventListener("storage", event => {
     else render();
   }
 });
+const terminalGameText = window.render_game_to_text;
+window.render_game_to_text = () => {
+  const { page, code } = activeRoute();
+  return page === "minijuegos" ? miniGames.describe(code) : terminalGameText();
+};
 render();
