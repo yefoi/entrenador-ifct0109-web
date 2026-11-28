@@ -537,7 +537,7 @@ function submitExercise(event) {
 
 function handleAction(event) {
   if (miniGames.handleAction(event, saveProgress, render)) return;
-  if (linuxLab.reset(event, render)) return;
+  if (linuxLab.terminalAction(event, render)) return;
   const button = event.target.closest("button");
   if (!button) return;
   const {module} = activeRoute();

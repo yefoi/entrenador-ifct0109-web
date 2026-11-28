@@ -102,21 +102,6 @@ const linuxLab = (() => {
     ...specialistLab.levels
   ];
 
-  const help = [
-    "pwd                     Muestra la carpeta actual",
-    "ls [-a] [-l] [RUTA]      Lista archivos y permisos",
-    "cd [CARPETA]             Cambia de carpeta",
-    "cat ARCHIVO…             Lee uno o más archivos",
-    "grep [-i] TEXTO [ARCHIVO]  Filtra por texto literal",
-    "sort [ARCHIVO]           Ordena líneas",
-    "uniq [-c] [ARCHIVO]      Agrupa líneas consecutivas",
-    "sha256sum ARCHIVO…       Muestra el hash de las copias del reto",
-    "ssh -p PUERTO NOMBRE@HOST  Abre la sesión simulada del reto 8",
-    "exit                    Sale de la sesión simulada",
-    "clear                   Limpia la pantalla",
-    "sort ARCHIVO | uniq -c   Ejemplo de encadenamiento"
-  ].join("\n");
-
   let state;
   let completed = {};
 
@@ -134,191 +119,103 @@ const linuxLab = (() => {
   }
 
   function newState(index, review = false) {
-    return {
-      index, review, reviewFinished: false, scenario: levels[index].build?.(review),
-      cwd: homeDir, remote: false, output: [], history: [], historyCursor: 0,
+    const level = levels[index];
+    const context = {
+      index, review, reviewFinished: false, scenario: level.build?.(review),
+      cwd: homeDir, oldCwd: "", localLocation: null, remote: false,
+      output: [], history: [], historyCount: 0, historyCursor: 0, draft: "", search: null, notice: "",
       message: "Escribe help para ver los comandos disponibles."
     };
+    context.shell = terminalShell.create(context, {
+      session: () => context.remote ? { home: level.remote.home, user: "guardia", host: "nodo" } :
+        { home: homeDir, user: "alumno", host: "aula" },
+      files: () => context.remote ? level.remote.files : context.scenario?.files ?? level.files,
+      commands: () => context.scenario?.commands ?? {},
+      help: () => context.scenario?.help ?? [],
+      observe: path => context.scenario?.observe(path),
+      history: () => context.history,
+      connect: args => connect(context, level.remote, args),
+      disconnect: () => disconnect(context)
+    });
+    return context;
   }
 
-  function resolvePath(path) {
-    const absolute = path === "~" || path.startsWith("~/") ? currentHome() + path.slice(1) :
-      path.startsWith("/") ? path : state.cwd + "/" + path;
-    const parts = [];
-    for (const piece of absolute.split("/")) {
-      if (piece === "..") parts.pop();
-      else if (piece && piece !== ".") parts.push(piece);
-    }
-    return "/" + parts.join("/");
-  }
-
-  function currentHome() {
-    return state.remote ? levels[state.index].remote.home : homeDir;
-  }
-
-  function currentFiles() {
-    const level = levels[state.index];
-    return state.remote ? level.remote.files : state.scenario?.files ?? level.files;
-  }
-
-  function getFile(path) {
-    return currentFiles()[resolvePath(path)];
-  }
-
-  function directoryNames(path) {
-    const prefix = path === "/" ? "/" : path + "/";
-    return [...new Set(Object.keys(currentFiles()).filter(item => item.startsWith(prefix)).map(item => item.slice(prefix.length).split("/")[0]))];
-  }
-
-  function splitCommands(line) {
-    const groups = [[]];
-    let end = 0;
-    for (const match of line.matchAll(/"([^"]*)"|'([^']*)'|([^\s"'|]+)|(\|)/g)) {
-      if (line.slice(end, match.index).trim()) throw new Error("Revisa que las comillas estén cerradas.");
-      if (match[4]) groups.push([]);
-      else groups.at(-1).push(match[1] ?? match[2] ?? match[3]);
-      end = match.index + match[0].length;
-    }
-    if (line.slice(end).trim() || groups.some(group => !group.length)) throw new Error("Revisa las comillas y la barra vertical.");
-    return groups;
-  }
-
-  function textLines(text) {
-    return text ? text.replace(/\n$/, "").split("\n") : [];
-  }
-
-  function inputText(args, stdin, usage) {
-    if (args.length > 1 || (!args.length && stdin === undefined)) throw new Error("Uso: " + usage);
-    if (!args.length) return stdin;
-    const path = resolvePath(args[0]);
-    const entry = currentFiles()[path];
-    if (!entry) throw new Error("Archivo no encontrado: " + args[0] + ". Comprueba dónde estás con pwd y revisa el nombre con ls.");
-    state.scenario?.observe(path);
-    return entry.text;
-  }
-
-  function listFiles(args) {
-    const flags = args.filter(part => part.startsWith("-"));
-    const targets = args.filter(part => !part.startsWith("-"));
-    if (flags.some(flag => !/^-[al]+$/.test(flag)) || targets.length > 1) throw new Error("Uso: ls [-a] [-l] [RUTA]");
-    const options = flags.join("");
-    const target = resolvePath(targets[0] ?? ".");
-    const files = currentFiles();
-    const entries = directoryNames(target);
-    const items = files[target] ? [target.split("/").at(-1)] : entries;
-    if (!items.length) throw new Error("Ruta no encontrada: " + (targets[0] ?? "."));
-    return items.sort().filter(name => options.includes("a") || !name.startsWith(".")).map(name => {
-      const entry = files[target] ?? files[(target === "/" ? "" : target) + "/" + name];
-      return options.includes("l") ? (entry?.mode ?? "drwxr-xr-x") + "  " + name + (entry ? "" : "/") : name + (entry ? "" : "/");
-    }).join("\n");
-  }
-
-  function searchLines(args, stdin) {
-    const ignoreCase = args[0] === "-i";
-    const words = ignoreCase ? args.slice(1) : args;
-    if (!words.length) throw new Error("Uso: grep [-i] TEXTO [ARCHIVO]");
-    const needle = ignoreCase ? words[0].toLowerCase() : words[0];
-    const lines = textLines(inputText(words.slice(1), stdin, "grep [-i] TEXTO [ARCHIVO]"));
-    return lines.filter(line => (ignoreCase ? line.toLowerCase() : line).includes(needle)).join("\n");
-  }
-
-  function groupLines(args, stdin) {
-    const countRequested = args[0] === "-c";
-    const lines = textLines(inputText(countRequested ? args.slice(1) : args, stdin, "uniq [-c] [ARCHIVO]"));
-    const groups = [];
-    for (const line of lines) {
-      const previous = groups.at(-1);
-      if (previous?.line === line) previous.count++;
-      else groups.push({ line, count: 1 });
-    }
-    return groups.map(item => countRequested ? String(item.count).padStart(4) + " " + item.line : item.line).join("\n");
-  }
-
-  function startRemote(args) {
-    const remote = levels[state.index].remote;
-    if (!remote || state.remote) throw new Error("La sesión SSH simulada está disponible en el reto 8 desde la terminal local.");
-    if (args.length !== 3 || args[0] !== "-p" || args[1] !== remote.port || args[2] !== remote.destination) {
+  function connect(context, remote, args) {
+    if (!remote || context.remote) throw new Error("La sesión SSH simulada está disponible en el reto 8 desde la terminal local.");
+    const index = args.indexOf("-p");
+    const destination = args[index === 0 ? 2 : 0];
+    if (args.length !== 3 || ![0, 1].includes(index) || args[index + 1] !== remote.port || destination !== remote.destination) {
       throw new Error("El destino o puerto no coincide con el escenario. Revisa acceso.txt.");
     }
-    state.remote = true;
-    state.cwd = remote.home;
+    context.localLocation = { cwd: context.cwd, oldCwd: context.oldCwd };
+    context.remote = true;
+    context.cwd = remote.home;
+    context.oldCwd = "";
     return "Sesión simulada iniciada en " + remote.destination + ".";
   }
 
-  function run([command, ...args], stdin) {
-    const scenario = state.scenario;
-    if (scenario?.commands && Object.hasOwn(scenario.commands, command)) {
-      return scenario.commands[command](args, resolvePath);
-    }
-    switch (command) {
-      case "help": return scenario?.help ? help + "\n\n" + guardiaLab.helpNote + "\n" + scenario.help.join("\n") : help;
-      case "pwd": return state.cwd;
-      case "ls": return listFiles(args);
-      case "cd": {
-        const target = resolvePath(args[0] ?? "~");
-        if (args.length > 1 || !directoryNames(target).length) throw new Error("Carpeta no encontrada: " + (args[0] ?? "~") + ". Usa pwd y ls para orientarte.");
-        state.cwd = target;
-        return "";
-      }
-      case "cat":
-        if (!args.length) throw new Error("Uso: cat ARCHIVO…");
-        return args.map(path => inputText([path], undefined, "cat ARCHIVO…")).join("").replace(/\n$/, "");
-      case "grep": return searchLines(args, stdin);
-      case "sort": return textLines(inputText(args, stdin, "sort [ARCHIVO]")).sort().join("\n");
-      case "uniq": return groupLines(args, stdin);
-      case "sha256sum":
-        if (!args.length) throw new Error("Uso: sha256sum ARCHIVO…");
-        return args.map(path => {
-          const entry = getFile(path);
-          if (!entry?.hash) throw new Error("Hash disponible para los archivos de copia del reto: " + path);
-          return entry.hash + "  " + path;
-        }).join("\n");
-      case "ssh": return startRemote(args);
-      case "exit":
-        if (!state.remote) throw new Error("Estás en la terminal local del reto.");
-        state.remote = false;
-        state.cwd = homeDir;
-        return "Sesión simulada cerrada.";
-      default: throw new Error("Comando no disponible: " + command + ". Escribe help para consultar la lista.");
-    }
+  function disconnect(context) {
+    if (!context.remote) throw new Error("Estás en la terminal local del reto.");
+    context.remote = false;
+    Object.assign(context, context.localLocation);
+    context.localLocation = null;
+    return "Sesión simulada cerrada.";
   }
 
   function promptText() {
-    return (state.remote ? "guardia@nodo" : "alumno@aula") + ":" + state.cwd + " $";
+    const host = state.remote ? "guardia@nodo" : "alumno@aula";
+    const home = state.remote ? levels[state.index].remote.home : homeDir;
+    const path = state.cwd === home || state.cwd.startsWith(home + "/") ? "~" + state.cwd.slice(home.length) : state.cwd;
+    return host + ":" + path + "$";
+  }
+
+  function clearScreen() {
+    state.output = [];
+    state.message = "";
+    state.notice = "";
+  }
+
+  function addEntry(entry) {
+    state.output = [...state.output.slice(-119), entry];
   }
 
   function runLine(line) {
-    if (line === "clear") {
-      state.output = [];
-      state.message = "";
-      return;
+    const prompt = promptText();
+    const { stdout, stderr, clear } = state.shell.execute(line);
+    if (clear) clearScreen();
+    if (!clear || stdout || stderr) {
+      const output = limitOutput(stdout);
+      const errors = limitOutput(stderr);
+      addEntry({ prompt, line, stdout: output, stderr: errors, result: [output, errors].filter(Boolean).join("\n") });
     }
-    const entry = { prompt: promptText(), line, result: "", error: false };
-    try {
-      const groups = splitCommands(line);
-      if (groups.length > 1 && groups.some(([command]) => !["cat", "grep", "sort", "uniq", "sha256sum"].includes(command))) {
-        throw new Error("Esta terminal permite encadenar cat, grep, sort, uniq y sha256sum.");
-      }
-      entry.result = groups.reduce((stdin, group) => run(group, stdin), undefined);
-    } catch (error) {
-      entry.result = error.message;
-      entry.error = true;
-    }
-    state.output = [...state.output.slice(-29), entry];
+  }
+
+  function limitOutput(text) {
+    const limit = 12288;
+    return text.length <= limit ? text : text.slice(0, limit) + "\n[Salida truncada]";
   }
 
   function transcript() {
     const lead = state.message ? '<p class="terminal-welcome">' + escapeHtml(state.message) + "</p>" : "";
     return lead + state.output.map(entry => '<div class="terminal-entry"><p><span>' + escapeHtml(entry.prompt) + "</span> " +
-      escapeHtml(entry.line) + "</p>" + (entry.result ? '<pre' + (entry.error ? ' class="terminal-error"' : "") + ">" +
-        escapeHtml(entry.result) + "</pre>" : "") + "</div>").join("");
+      escapeHtml(entry.line) + "</p>" + (entry.stdout ? '<pre>' + escapeHtml(entry.stdout) + "</pre>" : "") +
+      (entry.stderr ? '<pre class="terminal-error">' + escapeHtml(entry.stderr) + "</pre>" : "") + "</div>").join("");
+  }
+
+  function paintStatus() {
+    const status = document.querySelector("#terminal-status");
+    status.textContent = "Salida " + state.shell.exitCode;
+    status.classList.toggle("terminal-status-error", state.shell.exitCode !== 0);
+    document.querySelector("#terminal-notice").textContent = state.notice;
   }
 
   function updateTerminal() {
     const output = document.querySelector("#terminal-log");
     output.innerHTML = transcript();
-    output.scrollTop = output.scrollHeight;
     document.querySelector("#terminal-prompt").textContent = promptText();
+    const screen = document.querySelector("#terminal-screen");
+    screen.scrollTop = screen.scrollHeight;
+    paintStatus();
     const checklist = document.querySelector("#guard-checklist");
     if (checklist) checklist.innerHTML = guardiaLab.checklist(state.scenario);
   }
@@ -470,10 +367,18 @@ const linuxLab = (() => {
       (scenario && !solved ? '<div id="guard-checklist">' + guardiaLab.checklist(scenario) + '</div>' : "") + '</section>' +
       '<section class="terminal-panel" aria-labelledby="terminal-title"><header class="terminal-top"><h2 id="terminal-title">' +
       icon("terminal") + ' Terminal simulada</h2><button class="terminal-reset" type="button" data-linux-reset>Reiniciar terminal</button></header>' +
-      '<div class="terminal-log" id="terminal-log" role="log" aria-label="Salida de la terminal" tabindex="0">' + transcript() +
+      '<div class="terminal-screen" id="terminal-screen"><div class="terminal-log" id="terminal-log" role="log" aria-label="Salida de la terminal" tabindex="0">' + transcript() +
       '</div><form id="linux-terminal" class="terminal-line"><label for="terminal-command" class="visually-hidden">Comando de terminal</label>' +
-      '<span id="terminal-prompt" aria-hidden="true">' + escapeHtml(promptText()) + '</span><input id="terminal-command" name="command" maxlength="180" autocomplete="off" autocapitalize="off" spellcheck="false">' +
-      '<button class="terminal-run" type="submit">Ejecutar</button></form></section>' +
+      '<span id="terminal-prompt" aria-hidden="true">' + escapeHtml(promptText()) + '</span><input id="terminal-command" name="command" maxlength="600" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="terminal-keys">' +
+      '<button class="terminal-run" type="submit">Ejecutar</button></form></div>' +
+      '<p class="terminal-notice" id="terminal-notice" role="status">' + escapeHtml(state.notice) + '</p>' +
+      '<div class="terminal-tools"><div class="terminal-tool-actions">' +
+      '<button class="terminal-tool" type="button" data-linux-key="complete">Completar</button>' +
+      '<button class="terminal-tool" type="button" data-linux-key="history">Historial</button>' +
+      '<button class="terminal-tool" type="button" data-linux-key="clear">Limpiar</button></div>' +
+      '<span id="terminal-keys">Tab completa · ↑↓ historial · Ctrl+R busca</span>' +
+      '<span id="terminal-status" class="terminal-status' + (state.shell.exitCode ? ' terminal-status-error' : '') +
+      '">Salida ' + state.shell.exitCode + '</span></div></section>' +
       '<details class="card linux-hints"><summary>Ver pistas</summary><p>' + escapeHtml(hints[0]) +
       '</p><details><summary>Ver pista concreta</summary><p>' + escapeHtml(hints[1]) + '</p></details></details>' +
       '<section class="card linux-answer" aria-label="Respuesta del reto">' + answerView + '</section></div></div>';
@@ -487,8 +392,11 @@ const linuxLab = (() => {
       const field = form.elements.command;
       const line = field.value.trim();
       if (!line) return true;
-      state.history = [...state.history.slice(-39), line];
+      state.history = [...state.history.slice(-119), { id: ++state.historyCount, line }];
       state.historyCursor = state.history.length;
+      state.draft = "";
+      state.search = null;
+      state.notice = "";
       runLine(line);
       field.value = "";
       updateTerminal();
@@ -518,7 +426,23 @@ const linuxLab = (() => {
     return true;
   }
 
-  function reset(event, render) {
+  function terminalAction(event, render) {
+    const shortcut = event.target.closest("[data-linux-key]")?.dataset.linuxKey;
+    if (shortcut) {
+      const input = document.querySelector("#terminal-command");
+      if (shortcut === "complete") {
+        if (!completeInput(input)) {
+          state.notice = "Empieza a escribir un comando o una ruta para completar.";
+          paintStatus();
+        }
+      } else if (shortcut === "history") searchHistory(input);
+      else {
+        clearScreen();
+        updateTerminal();
+      }
+      input.focus();
+      return true;
+    }
     if (!event.target.closest("[data-linux-reset]")) return false;
     state = newState(state.index, state.review);
     if (state.scenario) {
@@ -533,13 +457,97 @@ const linuxLab = (() => {
     return true;
   }
 
-  function historyKeys(event) {
-    if (event.target.id !== "terminal-command" || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
+  function setText(input, text, cursor = text.length) {
+    input.value = text;
+    input.setSelectionRange(cursor, cursor);
+  }
+
+  function fromHistory(input, direction) {
     if (!state.history.length) return;
-    event.preventDefault();
-    const direction = event.key === "ArrowUp" ? -1 : 1;
+    if (state.historyCursor === state.history.length) state.draft = input.value;
     state.historyCursor = Math.max(0, Math.min(state.history.length, state.historyCursor + direction));
-    event.target.value = state.history[state.historyCursor] ?? "";
+    state.search = null;
+    state.notice = "";
+    setText(input, state.history[state.historyCursor]?.line ?? state.draft);
+    paintStatus();
+  }
+
+  function searchHistory(input) {
+    const active = state.search?.result === input.value ? state.search : null;
+    const query = active?.query ?? input.value;
+    let index = (active?.index ?? state.history.length) - 1;
+    while (index >= 0 && !state.history[index].line.includes(query)) index--;
+    if (index < 0) {
+      state.notice = query ? "Sin más coincidencias en el historial." : "El historial está vacío.";
+    } else {
+      const result = state.history[index].line;
+      state.search = { query, index, result };
+      state.notice = "Coincidencia del historial " + state.history[index].id;
+      state.historyCursor = index;
+      setText(input, result);
+    }
+    paintStatus();
+  }
+
+  function completeInput(input) {
+    const cursor = input.selectionStart;
+    const before = input.value.slice(0, cursor);
+    const raw = before.match(/(?:\\.|[^\s"'\\|&;<>])+$/)?.[0] ?? "";
+    if (!raw) return false;
+    const previous = before.slice(0, -raw.length);
+    const command = /^\s*$/.test(previous) || /[|;&]\s*$/.test(previous);
+    const prefix = raw.replace(/\\(.)/g, "$1");
+    const candidates = state.shell.candidates(prefix, command);
+    if (!candidates.length) return false;
+    let match = candidates[0];
+    while (!candidates.every(name => name.startsWith(match))) match = match.slice(0, -1);
+    const rest = input.value.slice(cursor);
+    const spacing = candidates.length === 1 && !match.endsWith("/") && !/^\s/.test(rest) ? " " : "";
+    const escaped = match.replace(/[\s\\"'|&;<>*?$]/g, "\\$&");
+    const left = previous + escaped + spacing;
+    setText(input, left + rest, left.length);
+    state.notice = candidates.length > 1 ? candidates.join("    ") : "";
+    state.search = null;
+    paintStatus();
+    return true;
+  }
+
+  function historyKeys(event) {
+    const input = event.target;
+    if (input.id !== "terminal-command" || event.isComposing) return;
+    if (event.key === "Tab" && !event.shiftKey && completeInput(input)) event.preventDefault();
+    if (event.key === "Escape" && state.notice) {
+      state.search = null;
+      state.notice = "";
+      paintStatus();
+    }
+    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      if (!state.history.length) return;
+      event.preventDefault();
+      fromHistory(input, event.key === "ArrowUp" ? -1 : 1);
+    }
+    if (!event.ctrlKey || event.altKey || event.metaKey) return;
+    switch (event.key.toLowerCase()) {
+      case "r": event.preventDefault(); searchHistory(input); break;
+      case "l": event.preventDefault(); clearScreen(); updateTerminal(); break;
+      case "a": event.preventDefault(); input.setSelectionRange(0, 0); break;
+      case "e": event.preventDefault(); input.setSelectionRange(input.value.length, input.value.length); break;
+      case "u": event.preventDefault(); setText(input, input.value.slice(input.selectionStart), 0); break;
+      case "k": event.preventDefault(); setText(input, input.value.slice(0, input.selectionStart)); break;
+      case "c":
+        if (input.selectionStart !== input.selectionEnd) return;
+        event.preventDefault();
+        addEntry({ prompt: promptText(), line: input.value + "^C", stdout: "", stderr: "", result: "^C" });
+        state.shell.interrupt();
+        state.historyCursor = state.history.length;
+        state.draft = "";
+        state.notice = "";
+        state.search = null;
+        setText(input, "");
+        updateTerminal();
+        break;
+      default: break;
+    }
   }
 
   function revealCurrentLevel() {
@@ -557,8 +565,9 @@ const linuxLab = (() => {
     level: state.index + 1, title: levels[state.index].title, task: levels[state.index].task,
     resolved: state.review ? state.reviewFinished : isDone(state.index), review: state.review,
     progress: summary(completed), workingDirectory: state.cwd,
-    terminal: state.remote ? "ssh-simulado" : "local", output: state.output.at(-1)?.result ?? state.message
+    terminal: state.remote ? "ssh-simulado" : "local", exitCode: state.shell.exitCode,
+    output: state.output.at(-1)?.result ?? state.message
   } : { mode: "fuera del laboratorio" });
 
-  return { view, summary, stats, skillProgress, submit, reset, historyKeys, revealCurrentLevel };
+  return { view, summary, stats, skillProgress, submit, terminalAction, historyKeys, revealCurrentLevel };
 })();
