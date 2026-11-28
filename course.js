@@ -11,7 +11,7 @@ function q(prompt, correct, explanation, ...options) {
 const modules = [
   {
     code: "MF0486_3", title: "Seguridad en equipos informáticos", short: "Seguridad en equipos",
-    icon: "shield", color: "blue", center: 80, company: 27,
+    icon: "shield", color: "blue",
     summary: "Evalúa riesgos, protege los accesos y refuerza equipos y servidores.",
     lessons: [
       lesson("Impacto, riesgo y plan de seguridad", "Prioriza los controles según el impacto sobre el negocio.", [
@@ -50,7 +50,7 @@ const modules = [
   },
   {
     code: "MF0487_3", title: "Auditoría de seguridad informática", short: "Auditoría de seguridad",
-    icon: "search", color: "violet", center: 80, company: 27,
+    icon: "search", color: "violet",
     summary: "Delimita una auditoría, valida hallazgos y redacta informes que faciliten la corrección.",
     lessons: [
       lesson("Alcance, criterios y evidencias", "Diseña una auditoría que pueda revisarse y repetirse.", [
@@ -89,7 +89,7 @@ const modules = [
   },
   {
     code: "MF0488_3", title: "Gestión de incidentes de seguridad informática", short: "Gestión de incidentes",
-    icon: "activity", color: "coral", center: 80, company: 27,
+    icon: "activity", color: "coral",
     summary: "Correlaciona alertas, contiene incidentes y conserva evidencias.",
     lessons: [
       lesson("IDS, IPS y análisis de alertas", "Reconoce patrones que justifican una investigación.", [
@@ -128,7 +128,7 @@ const modules = [
   },
   {
     code: "MF0489_3", title: "Sistemas seguros de acceso y transmisión de datos", short: "Acceso y transmisión seguros",
-    icon: "key", color: "mint", center: 54, company: 18,
+    icon: "key", color: "mint",
     summary: "Relaciona cifrado, certificados, VPN y acceso remoto con sus usos.",
     lessons: [
       lesson("Cifrado, hash y firmas", "Distingue cada mecanismo por la propiedad que protege.", [
@@ -167,7 +167,7 @@ const modules = [
   },
   {
     code: "MF0490_3", title: "Gestión de servicios en el sistema informático", short: "Gestión de servicios",
-    icon: "servers", color: "gold", center: 80, company: 27,
+    icon: "servers", color: "gold",
     summary: "Supervisa servicios, almacenamiento, usuarios y registros.",
     lessons: [
       lesson("Usuarios, procesos y línea base", "Da seguimiento a las identidades y procesos que sostienen el servicio.", [

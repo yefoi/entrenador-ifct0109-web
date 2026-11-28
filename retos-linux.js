@@ -401,7 +401,7 @@ const linuxLab = (() => {
       '<p class="linux-answer-error" id="linux-answer-error" role="status"></p></form>';
     return '<header class="page-title linux-heading"><div><p class="eyebrow">Laboratorio · Linux y SSH</p><h1>Retos de Linux</h1>' +
       '<p>Practica Linux y SSH en una terminal simulada y aplica lo aprendido a casos de guardia.</p></div>' +
-      '<a class="button secondary" href="' + officialUrl + '" target="_blank" rel="noopener noreferrer">Bandit oficial</a></header>' +
+      '<a class="button secondary" href="' + officialUrl + '" target="_blank" rel="noopener noreferrer">Bandit en OverTheWire</a></header>' +
       '<div class="linux-layout"><aside class="card level-panel"><h2>Itinerario de retos</h2><p class="level-progress">' + currentProgress + "</p>" +
       bar(count / levels.length * 100, currentProgress) + '<ol class="level-list">' + levelLinks(index) + '</ol></aside>' +
       '<div class="linux-content"><section class="card challenge-brief"><p class="eyebrow">' +

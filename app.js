@@ -12,7 +12,6 @@ const paths = {
   key:'<circle cx="8" cy="9" r="4"/><path d="m11 12 8 8m-5-5 2-2m1 5 2-2"/>',
   servers:'<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01m5-9h5m-5 9h5"/>',
   check:'<path d="m5 12 4 4L19 6"/>',
-  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   layers:'<path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/>',
   terminal:'<path d="m5 7 5 5-5 5m8 0h6"/>',
   lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/>',
@@ -40,7 +39,7 @@ const navItems = [
   ["modulos", "book", "Módulos"],
   ["practicas", "lab", "Prácticas"],
   ["bandit", "terminal", "Retos Linux"],
-  ["evaluaciones", "clipboard", "Evaluaciones"],
+  ["evaluaciones", "clipboard", "Repaso"],
   ["progreso", "chart", "Mi progreso"]
 ];
 let storageWorks = true;
@@ -123,7 +122,7 @@ function moduleCard(module) {
     ? pill("Completado", "success")
     : pill(total ? "En curso" : "Por empezar");
   return '<article class="card module-card"><div class="card-top">' + emblem(module) + status +
-    '</div><p class="module-code">' + module.code + '</p><h3><a href="' + pathTo(module) + '">' + module.title +
+    '</div><h3><a href="' + pathTo(module) + '">' + module.title +
     '</a></h3><p class="muted">' + module.summary + '</p><div class="card-progress"><span>' + total + ' de 5 actividades</span>' +
     bar(total / activitiesPerModule * 100, "Avance en " + module.short) + '</div><a class="button secondary full" href="' +
     pathTo(module) + '">' + (total ? "Abrir módulo" : "Explorar módulo") + '</a></article>';
@@ -131,7 +130,7 @@ function moduleCard(module) {
 
 function nextActivity() {
   const module = modules.find(item => moduleCounts(item).total < activitiesPerModule);
-  if (!module) return { url: "#test/final", label: "Hacer el simulacro final" };
+  if (!module) return { url: "#test/final", label: "Hacer el repaso general" };
   const index = module.lessons.findIndex((_, i) => !lessonDone(module, i));
   const suffix = index >= 0 ? "/leccion/" + index : moduleCounts(module).lab ? "/test" : "/practica";
   return {
@@ -148,25 +147,25 @@ function stat(symbol, color, value, label) {
 function home() {
   const stats = progressSummary();
   const next = nextActivity();
-  return '<section class="hero"><div class="hero-copy"><p class="eyebrow"><span></span> CURSO IFCT0109</p>' +
-    '<h1>Entrena en seguridad<br class="desktop-break"> informática</h1><p>Estudia el temario, resuelve casos defensivos y comprueba lo que has aprendido.</p>' +
+  return '<section class="hero"><div class="hero-copy"><p class="eyebrow"><span></span> PROYECTO INDEPENDIENTE</p>' +
+    '<h1>Entrena en seguridad<br class="desktop-break"> informática</h1><p>Repasa conceptos, resuelve casos defensivos y comprueba lo que has aprendido.</p>' +
     '<a class="button hero-button" href="' + next.url + '">' + next.label + '</a></div></section>' +
     '<div class="stats-grid" aria-label="Resumen del progreso">' +
     stat("layers", "blue", stats.completedModules + " / 5", "Módulos completados") +
     stat("lab", "mint", stats.labs + " / 5", "Prácticas resueltas") +
     stat("chart", "violet", stats.percent + "%", "Progreso del itinerario") + '</div>' +
-    '<section><div class="section-head"><div><h2>Itinerario de aprendizaje</h2><p>Los cinco módulos del curso, con una práctica y una evaluación en cada uno.</p></div>' +
+    '<section><div class="section-head"><div><h2>Itinerario de aprendizaje</h2><p>Cinco áreas de seguridad, con lecciones, una práctica y una autoevaluación en cada una.</p></div>' +
     '<a class="text-link" href="#modulos">Ver módulos</a></div><div class="module-grid">' + modules.map(moduleCard).join("") +
     '</div></section><section class="featured card"><div class="emblem blue">' + icon("terminal") +
     '</div><div><h2>Retos de Linux</h2><p>Practica comandos, SSH y casos de guardia en una terminal simulada.</p></div>' +
     '<a class="button secondary" href="#bandit">Abrir laboratorio</a></section>' +
     '<section class="featured card"><div class="emblem gold">' + icon("clipboard") +
-    '</div><div><h2>Simulacro final</h2><p>Repasa los cinco módulos en una sesión de diez preguntas.</p></div>' +
-    '<a class="button secondary" href="#test/final">Hacer el simulacro</a></section>';
+    '</div><div><h2>Repaso general</h2><p>Repasa las cinco áreas en una sesión de diez preguntas.</p></div>' +
+    '<a class="button secondary" href="#test/final">Hacer el repaso</a></section>';
 }
 
 function moduleList() {
-  return header("Aprendizaje", "Módulos del curso", "Explora en orden o elige el tema que quieras repasar.") +
+  return header("Aprendizaje", "Módulos de estudio", "Explora en orden o elige el tema que quieras repasar.") +
     '<div class="module-grid">' + modules.map(moduleCard).join("") + "</div>";
 }
 
@@ -182,17 +181,16 @@ function breadcrumb(label, target, current) {
 
 function modulePage(module) {
   const count = moduleCounts(module);
-  return breadcrumb("Módulos", "#modulos", module.code) +
+  return breadcrumb("Módulos", "#modulos", module.short) +
     '<div class="module-banner card"><div>' + emblem(module, "large") +
-    '<p class="eyebrow">' + module.code + '</p><h1>' + module.title + '</h1><p>' + module.summary +
-    '</p><span class="course-hours">' + icon("clock") + module.center + ' h en centro · ' + module.company +
-    ' h en empresa según el guion</span></div><div class="module-overview"><strong>' + count.total +
+    '<h1>' + module.title + '</h1><p>' + module.summary +
+    '</p></div><div class="module-overview"><strong>' + count.total +
     ' de 5</strong><span>actividades completadas</span>' + bar(count.total * 20, "Avance del módulo") + '</div></div>' +
     '<section class="card resource-card"><h2>Lecciones</h2><ul>' +
     module.lessons.map((item, index) => row("book", item.title, item.description, pathTo(module, "/leccion/" + index), "Leer", lessonDone(module, index) ? pill("Leída", "success") : "")).join("") +
-    '</ul></section><section class="card resource-card"><h2>Práctica y evaluación</h2><ul>' +
+    '</ul></section><section class="card resource-card"><h2>Práctica y autoevaluación</h2><ul>' +
     row("lab", module.lab.title, module.lab.steps.length + " decisiones · " + module.lab.time + " min", pathTo(module, "/practica"), "Practicar", count.lab ? pill("Resuelta", "success") : "") +
-    row("clipboard", "Evaluación del módulo", module.quiz.length + " preguntas · corrección al finalizar", pathTo(module, "/test"), "Evaluar", count.score === undefined ? "" : pill("Mejor " + count.score + "%", count.score >= passThreshold ? "success" : "")) +
+    row("clipboard", "Autoevaluación del módulo", module.quiz.length + " preguntas · corrección al finalizar", pathTo(module, "/test"), "Empezar", count.score === undefined ? "" : pill("Mejor " + count.score + "%", count.score >= passThreshold ? "success" : "")) +
     "</ul></section>";
 }
 
@@ -201,7 +199,7 @@ function lessonPage(module, index) {
   const done = lessonDone(module, index);
   const next = index + 1 < module.lessons.length ? "/leccion/" + (index + 1) : "/practica";
   return breadcrumb(module.short, pathTo(module), "Lección " + (index + 1)) +
-    '<article class="card reading"><p class="eyebrow">' + module.code + ' · Lección ' + (index + 1) + " de " + module.lessons.length +
+    '<article class="card reading"><p class="eyebrow">Lección ' + (index + 1) + " de " + module.lessons.length +
     '</p><h1>' + item.title + '</h1><p class="intro">' + item.description + "</p>" +
     item.sections.map(([title, paragraph]) => '<section><h2>' + title + '</h2><p>' + paragraph + '</p></section>').join("") +
     '<aside class="example"><span class="emblem blue">' + icon("terminal") + '</span><div><h2>Ejemplo aplicado</h2><p>' + item.example + '</p></div></aside>' +
@@ -214,18 +212,18 @@ function labList() {
   return header("Prácticas", "Casos de seguridad", "Interpreta evidencias simuladas y toma decisiones defensivas. Recibirás una explicación en cada paso.") +
     '<div class="module-grid">' + modules.map(module => '<article class="card activity-card"><div class="card-top">' +
     emblem(module) + pill(moduleCounts(module).lab ? "Resuelta" : module.lab.time + " min", moduleCounts(module).lab ? "success" : "") +
-    '</div><p class="module-code">' + module.code + '</p><h3>' + module.lab.title + '</h3><p class="muted">' + module.lab.intro +
+    '</div><p class="topic-label">' + module.short + '</p><h3>' + module.lab.title + '</h3><p class="muted">' + module.lab.intro +
     '</p><a class="button secondary full" href="' + pathTo(module, "/practica") + '">Abrir práctica</a></article>').join("") + "</div>";
 }
 
 function testsList() {
-  return header("Evaluaciones", "Pon a prueba lo aprendido", "Cada módulo tiene su propia prueba. El simulacro final combina preguntas de todo el itinerario.") +
+  return header("Autoevaluación", "Pon a prueba lo aprendido", "Practica por temas o combina preguntas de las cinco áreas en el repaso general.") +
     '<section class="featured card first-feature"><div class="emblem gold">' + icon("trophy") +
-    '</div><div><h2>Simulacro final</h2><p>10 preguntas · ' +
+    '</div><div><h2>Repaso general</h2><p>10 preguntas · ' +
     (progress.scores.final === undefined ? "2 por módulo" : "Mejor resultado " + progress.scores.final + "%") +
-    '</p></div><a class="button primary" href="#test/final">Hacer el simulacro</a></section>' +
-    '<section class="card resource-card"><h2>Evaluación por módulo</h2><ul>' +
-    modules.map(module => row("clipboard", module.short, module.code + " · 5 preguntas", pathTo(module, "/test"), "Empezar",
+    '</p></div><a class="button primary" href="#test/final">Hacer el repaso</a></section>' +
+    '<section class="card resource-card"><h2>Autoevaluación por módulo</h2><ul>' +
+    modules.map(module => row("clipboard", module.short, module.quiz.length + " preguntas", pathTo(module, "/test"), "Empezar",
       progress.scores[module.code] === undefined ? "" : pill("Mejor " + progress.scores[module.code] + "%", progress.scores[module.code] >= passThreshold ? "success" : ""))).join("") + '</ul></section>';
 }
 
@@ -238,20 +236,18 @@ function progressPage() {
     modules.map(module => {
       const {lessons, lab, score, total} = moduleCounts(module);
       return row(module.icon, module.short, lessons + '/3 lecciones · Práctica ' + (lab ? "resuelta" : "pendiente") +
-        ' · ' + (score === undefined ? "Evaluación pendiente" : "Evaluación " + score + "%"), pathTo(module), "Abrir", pill(total + " / 5"));
-    }).join("") + '</ul></section><section class="card tracking progress-note"><div><h2>Simulacro final</h2><p>' +
+        ' · ' + (score === undefined ? "Autoevaluación pendiente" : "Autoevaluación " + score + "%"), pathTo(module), "Abrir", pill(total + " / 5"));
+    }).join("") + '</ul></section><section class="card tracking progress-note"><div><h2>Repaso general</h2><p>' +
     (progress.scores.final === undefined ? "Pendiente" : "Mejor resultado " + progress.scores.final + "%") +
-    '</p></div><a class="button secondary" href="#test/final">Abrir simulacro</a></section>' +
+    '</p></div><a class="button secondary" href="#test/final">Abrir repaso</a></section>' +
     '<section class="card tracking progress-note"><div><h2>Retos de Linux</h2><p>' + linuxLab.summary(progress.linux) +
     '</p></div><a class="button secondary" href="#bandit">Abrir laboratorio</a></section>' + linuxLab.skillProgress(progress.linux);
 }
 
-function coursePage() {
-  return header("IFCT0109 · Curso 26/2122", "Sobre el curso", "Entrenador de repaso basado en el guion de Seguridad informática.") +
-    '<article class="card reading"><section><h2>Guion de referencia</h2><p>Guion del curso IFCT0109 de la Comunidad de Madrid, págs. 1–3. La ruta sigue los cinco módulos del guion, de MF0486_3 a MF0490_3.</p>' +
-    '<p>El curso comprende 500 horas, con 374 en el centro y 126 en empresa. El guion recoge un taller adicional de habilidades sociales de 10 horas y 30 horas de prevención de riesgos laborales fuera del horario lectivo.</p></section>' +
-    '<section><h2>Criterio de avance del entrenador</h2><p>Cuenta cada lección marcada como leída, cada práctica resuelta y cada evaluación de módulo con al menos un 60 %. El simulacro final queda registrado aparte. Estas puntuaciones son de autoevaluación.</p></section>' +
-    '<section><h2>Referencias técnicas</h2><ul class="reference-list">' +
+function aboutPage() {
+  return header("Proyecto independiente", "Sobre el entrenador", "Una herramienta personal para practicar seguridad informática y compartir ejercicios con compañeros.") +
+    '<article class="card reading"><section><h2>Tu progreso</h2><p>En el itinerario cuentan las lecciones leídas, las prácticas resueltas y las autoevaluaciones de módulo con al menos un 60 %. El repaso general y los retos de Linux tienen su propio seguimiento en este navegador.</p></section>' +
+    '<section><h2>Referencias</h2><p>El guion de la especialidad IFCT0109 sirvió como referencia para organizar los temas.</p><ul class="reference-list">' +
     '<li><a href="https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final">NIST SP 800-53, controles de seguridad y privacidad</a></li>' +
     '<li><a href="https://csrc.nist.gov/pubs/sp/800/61/r3/final">NIST SP 800-61 Rev. 3, respuesta a incidentes</a></li>' +
     '<li><a href="https://www.rfc-editor.org/info/rfc9846/">RFC 9846, protocolo TLS 1.3</a></li>' +
@@ -308,9 +304,9 @@ function evidence(module) {
 function exercisePage(type, module) {
   const state = startSession(type, module);
   const isLab = type === "lab";
-  const title = isLab ? module.lab.title : module ? "Evaluación del módulo" : "Simulacro final";
+  const title = isLab ? module.lab.title : module ? "Autoevaluación del módulo" : "Repaso general";
   const base = module ? pathTo(module) : "#evaluaciones";
-  const crumb = breadcrumb(module?.short ?? "Evaluaciones", base, isLab ? "Práctica" : title);
+  const crumb = breadcrumb(module?.short ?? "Autoevaluación", base, isLab ? "Práctica" : title);
   if (state.finished) return crumb + resultsPage(module);
   const item = state.questions[state.index];
   const total = state.questions.length;
@@ -319,7 +315,7 @@ function exercisePage(type, module) {
   const feedback = state.locked ? '<div class="feedback ' + (state.selection === item.correct ? "good" : "review") +
     '" tabindex="-1" id="feedback"><strong>' + (state.selection === item.correct ? "Decisión acertada" : "Revisa esta decisión") +
     '</strong><p>' + escapeHtml(item.explanation) + '</p></div>' : "";
-  return crumb + header(isLab ? "Práctica defensiva" : module?.code ?? "Evaluación general", title, intro) +
+  return crumb + header(isLab ? "Práctica defensiva" : "Preguntas de práctica", title, intro) +
     '<div class="exercise-layout' + (isLab ? " with-evidence" : "") + '">' + (isLab ? evidence(module) : "") +
     '<form class="card question" id="exercise"><div class="question-counter"><span>' + counter + '</span>' +
     bar((state.index + 1) / total * 100, counter) + '</div><fieldset><legend id="question-prompt" tabindex="-1">' +
@@ -328,7 +324,7 @@ function exercisePage(type, module) {
     (!isLab && state.index > 0 ? '<button class="button secondary" type="button" data-back>Anterior</button>' : "") +
     '<button class="button primary" type="submit"' + (state.selection === undefined ? " disabled" : "") + '>' +
     (isLab ? state.locked ? state.index + 1 === total ? "Ver resultado" : "Siguiente decisión" : "Comprobar decisión" :
-      state.index + 1 === total ? "Finalizar evaluación" : "Siguiente pregunta") +
+      state.index + 1 === total ? "Finalizar autoevaluación" : "Siguiente pregunta") +
     '</button></div></form></div>';
 }
 
@@ -337,7 +333,7 @@ function resultsPage(module) {
   const isLab = type === "lab";
   const right = questions.filter((item, index) => item.correct === answers[index]).length;
   const percent = Math.round(right / questions.length * 100);
-  const title = isLab ? right === questions.length ? "Práctica resuelta" : "Práctica revisada" : "Resultado de la evaluación";
+  const title = isLab ? right === questions.length ? "Práctica resuelta" : "Práctica revisada" : "Resultado de la autoevaluación";
   const sub = isLab
     ? right === questions.length ? "Has acertado las tres decisiones del caso." : "Repasa las decisiones y vuelve a intentarlo para completar la práctica."
     : percent >= passThreshold ? "Has alcanzado el objetivo de repaso del 60 %." : "Revisa las respuestas para preparar otro intento.";
@@ -345,10 +341,10 @@ function resultsPage(module) {
     '</div><div><h1>' + title + '</h1><p>' + sub + '</p></div><p class="score"><strong>' +
     (isLab ? right + "/" + questions.length : percent + "%") + '</strong><span>' + (isLab ? " decisiones acertadas" : right + " de " + questions.length + " aciertos") +
     '</span></p><div class="actions"><button class="button primary" data-retry>Volver a intentar</button><a class="button secondary" href="' +
-    (module ? pathTo(module) : "#evaluaciones") + '">' + (module ? "Volver al módulo" : "Ver evaluaciones") + '</a></div></section>' +
+    (module ? pathTo(module) : "#evaluaciones") + '">' + (module ? "Volver al módulo" : "Ver autoevaluaciones") + '</a></div></section>' +
     '<section class="card reading review-list"><h2>Revisión de respuestas</h2>' + questions.map((item, index) => {
       const correct = item.correct === answers[index];
-      return '<article class="answer-review"><p class="module-code">' + (item.module?.code ?? module?.code) + " · " + (index + 1) +
+      return '<article class="answer-review"><p class="topic-label">' + (item.module?.short ?? module?.short) + " · " + (index + 1) +
         '</p><h3>' + escapeHtml(item.prompt) + '</h3><p class="' + (correct ? "success-text" : "review-text") +
         '"><strong>Tu respuesta</strong> · ' + escapeHtml(item.options[answers[index]]) + '</p>' +
         (correct ? "" : '<p><strong>Respuesta correcta</strong> · ' + escapeHtml(item.options[item.correct]) + '</p>') +
@@ -368,7 +364,7 @@ function currentView(route) {
   if (page === "bandit") return linuxLab.view(code, subpage, progress.linux);
   if (page === "evaluaciones") return testsList();
   if (page === "progreso") return progressPage();
-  if (page === "curso") return coursePage();
+  if (page === "sobre" || page === "curso") return aboutPage();
   if (page === "test" && code === "final") return exercisePage("quiz");
   if (page === "modulo" && module) {
     if (subpage === "test") return exercisePage("quiz", module);

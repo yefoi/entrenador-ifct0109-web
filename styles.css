@@ -53,16 +53,15 @@ svg { display: block; flex: none; }
 .brand { display: flex; align-items: center; gap: .68rem; padding: .2rem .6rem; width: fit-content; color: white; text-decoration: none; font-size: 1.06rem; font-weight: 700; line-height: 1.23; }
 .brand-icon { display: grid; place-items: center; min-width: 44px; height: 44px; border-radius: 12px; background: #2e5ee3; box-shadow: inset 0 1px 0 #7095fb; }
 .brand-icon svg { width: 24px; height: 24px; }
-.brand-code { display: block; color: #a7b9df; font-size: .75rem; letter-spacing: .13em; margin-top: .25rem; font-weight: 650; }
+.brand-subtitle { display: block; color: #a7b9df; font-size: .77rem; letter-spacing: .025em; margin-top: .25rem; font-weight: 650; }
 #primary-nav { margin-top: 2.6rem; display: grid; gap: .4rem; }
 #primary-nav a { display: flex; align-items: center; gap: .75rem; padding: .72rem .76rem; border-radius: 10px; color: #c5d1e9; font-weight: 580; text-decoration: none; font-size: .95rem; }
 #primary-nav a svg { width: 19px; height: 19px; }
 #primary-nav a:hover { background: #172849; color: white; }
 #primary-nav a[aria-current] { background: #1c3769; color: #fff; box-shadow: inset 3px 0 #6088ff; }
 #primary-nav a[aria-current] svg { color: #a5bbff; }
-.sidebar-course { display: grid; margin-top: auto; gap: .38rem; padding: 1rem .6rem .5rem; color: #aebcda; font-size: .77rem; }
-.sidebar-course-title { color: #e7eeff; font-size: .9rem; font-weight: 650; }
-.sidebar-course a { margin-top: .3rem; color: #b6c8fd; text-underline-offset: 3px; width: fit-content; }
+.sidebar-project { display: grid; margin-top: auto; gap: .4rem; padding: 1rem .6rem .5rem; color: #e7eeff; font-size: .85rem; font-weight: 650; }
+.sidebar-project a { color: #b6c8fd; text-underline-offset: 3px; width: fit-content; font-weight: 450; }
 
 .main-shell { display: flex; flex-direction: column; min-width: 0; }
 .topbar { height: 69px; padding: 0 clamp(1rem, 3.3vw, 3rem); display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: white; border-bottom: 1px solid var(--border); }
@@ -121,7 +120,7 @@ svg { display: block; flex: none; }
 .card-top { display: flex; align-items: center; justify-content: space-between; gap: .65rem; width: 100%; margin-bottom: .8rem; }
 .pill { display: inline-flex; line-height: 1.2; align-items: center; background: #eef2f8; color: #4c5c76; border-radius: 99px; padding: .3rem .58rem; font-size: .76rem; font-weight: 700; text-align: center; white-space: nowrap; }
 .pill.success { background: #e8f7ef; color: #176246; }
-.module-code { font-family: ui-monospace, "Cascadia Mono", monospace; font-weight: 650; font-size: .78rem; color: #50668c; letter-spacing: .035em; margin-bottom: .4rem; }
+.topic-label { font-weight: 650; font-size: .85rem; color: #50668c; margin-bottom: .4rem; }
 .module-card h3, .activity-card h3 { margin-bottom: .48rem; }
 .module-card h3 a, .resource-body h3 a { text-decoration: none; }
 .module-card h3 a:hover, .resource-body h3 a:hover { text-decoration: underline; text-underline-offset: .18em; }
@@ -145,8 +144,6 @@ svg { display: block; flex: none; }
 .module-banner { display: grid; grid-template-columns: minmax(0,1fr) minmax(160px,240px); align-items: center; gap: 1.35rem; padding: clamp(1.2rem, 3vw, 2rem); margin-bottom: 1.15rem; }
 .module-banner h1 { max-width: 720px; }
 .module-banner p:not(.eyebrow) { color: var(--muted); margin-top: .65rem; }
-.course-hours { display: flex; align-items: center; gap: .45rem; color: #4f6386; margin-top: .85rem; font-size: .87rem; }
-.course-hours svg { width: 17px; height: 17px; }
 .module-overview { display: grid; color: var(--muted); gap: .4rem; background: #f2f6ff; border-radius: 11px; padding: 1rem; font-size: .92rem; }
 .module-overview strong, .tracking strong { color: #2351bf; font-size: 1.65rem; line-height: 1.1; }
 .resource-card { margin-bottom: 1rem; }
@@ -225,11 +222,11 @@ svg { display: block; flex: none; }
 @media (max-width: 800px) {
   .app-shell { display: block; }
   .sidebar { position: static; min-height: auto; height: auto; padding: .75rem 1rem .6rem; }
-  .sidebar-course { display: none; }
+  .sidebar-project { display: none; }
   .brand { padding: .1rem 0; gap: .54rem; }
   .brand-icon { min-width: 37px; height: 37px; border-radius: 9px; }
   .brand-icon svg { width: 21px; height: 21px; }
-  .brand-code { margin-top: .1rem; }
+  .brand-subtitle { margin-top: .1rem; }
   #primary-nav { margin-top: .68rem; display: flex; flex-wrap: wrap; align-items: center; gap: .22rem; }
   #primary-nav a { font-size: .87rem; padding: .52rem .59rem; gap: .32rem; min-height: 38px; }
   #primary-nav a svg { height: 16px; width: 16px; }
