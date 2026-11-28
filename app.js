@@ -15,6 +15,7 @@ const paths = {
   clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   layers:'<path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/>',
   terminal:'<path d="m5 7 5 5-5 5m8 0h6"/>',
+  lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/>',
   trophy:'<path d="M8 4h8v6a4 4 0 0 1-8 0V4Zm0 2H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-4 1h8"/>'
 };
 
@@ -38,6 +39,7 @@ const navItems = [
   ["inicio", "home", "Inicio"],
   ["modulos", "book", "Módulos"],
   ["practicas", "lab", "Prácticas"],
+  ["bandit", "terminal", "Retos Linux"],
   ["evaluaciones", "clipboard", "Evaluaciones"],
   ["progreso", "chart", "Mi progreso"]
 ];
@@ -49,10 +51,11 @@ function readProgress() {
     return {
       lessons: saved?.lessons ?? {},
       labs: saved?.labs ?? {},
-      scores: saved?.scores ?? {}
+      scores: saved?.scores ?? {},
+      linux: saved?.linux ?? {}
     };
   } catch {
-    return { lessons: {}, labs: {}, scores: {} };
+    return { lessons: {}, labs: {}, scores: {}, linux: {} };
   }
 }
 
@@ -154,7 +157,10 @@ function home() {
     stat("chart", "violet", stats.percent + "%", "Progreso del itinerario") + '</div>' +
     '<section><div class="section-head"><div><h2>Itinerario de aprendizaje</h2><p>Los cinco módulos del curso, con una práctica y una evaluación en cada uno.</p></div>' +
     '<a class="text-link" href="#modulos">Ver módulos</a></div><div class="module-grid">' + modules.map(moduleCard).join("") +
-    '</div></section><section class="featured card"><div class="emblem gold">' + icon("clipboard") +
+    '</div></section><section class="featured card"><div class="emblem blue">' + icon("terminal") +
+    '</div><div><h2>Retos de Linux</h2><p>Practica comandos y SSH en una terminal simulada.</p></div>' +
+    '<a class="button secondary" href="#bandit">Abrir laboratorio</a></section>' +
+    '<section class="featured card"><div class="emblem gold">' + icon("clipboard") +
     '</div><div><h2>Simulacro final</h2><p>Repasa los cinco módulos en una sesión de diez preguntas.</p></div>' +
     '<a class="button secondary" href="#test/final">Hacer el simulacro</a></section>';
 }
@@ -235,7 +241,9 @@ function progressPage() {
         ' · ' + (score === undefined ? "Evaluación pendiente" : "Evaluación " + score + "%"), pathTo(module), "Abrir", pill(total + " / 5"));
     }).join("") + '</ul></section><section class="card tracking progress-note"><div><h2>Simulacro final</h2><p>' +
     (progress.scores.final === undefined ? "Pendiente" : "Mejor resultado " + progress.scores.final + "%") +
-    '</p></div><a class="button secondary" href="#test/final">Abrir simulacro</a></section>';
+    '</p></div><a class="button secondary" href="#test/final">Abrir simulacro</a></section>' +
+    '<section class="card tracking progress-note"><div><h2>Retos de Linux</h2><p>' + linuxLab.summary(progress.linux) +
+    '</p></div><a class="button secondary" href="#bandit">Abrir laboratorio</a></section>';
 }
 
 function coursePage() {
@@ -357,6 +365,7 @@ function currentView(route) {
   const {page, module, subpage, value, code} = route;
   if (page === "modulos") return moduleList();
   if (page === "practicas") return labList();
+  if (page === "bandit") return linuxLab.view(code, progress.linux);
   if (page === "evaluaciones") return testsList();
   if (page === "progreso") return progressPage();
   if (page === "curso") return coursePage();
@@ -389,6 +398,7 @@ function render(focus = "") {
     '<a href="#' + id + '"' + (id === active ? ' aria-current="page"' : "") + '>' + icon(symbol) + '<span>' + label + '</span></a>'
   ).join("");
   updateHeader();
+  if (route.page === "bandit") linuxLab.revealCurrentLevel();
   if (focus) (document.querySelector(focus) ?? root).focus({ preventScroll: true });
 }
 
@@ -425,6 +435,7 @@ function updateAnswer(event) {
 }
 
 function submitExercise(event) {
+  if (linuxLab.submit(event, saveProgress, render)) return;
   if (event.target.id !== "exercise") return;
   event.preventDefault();
   if (!session || session.selection === undefined || session.finished) return;
@@ -448,6 +459,7 @@ function submitExercise(event) {
 }
 
 function handleAction(event) {
+  if (linuxLab.reset(event)) return;
   const button = event.target.closest("button");
   if (!button) return;
   const {module} = activeRoute();
@@ -474,7 +486,9 @@ document.querySelectorAll("[data-icon]").forEach(element => { element.innerHTML 
 root.addEventListener("change", updateAnswer);
 root.addEventListener("submit", submitExercise);
 root.addEventListener("click", handleAction);
+root.addEventListener("keydown", linuxLab.historyKeys);
 window.addEventListener("hashchange", routeChanged);
+window.addEventListener("resize", linuxLab.revealCurrentLevel);
 window.addEventListener("storage", event => {
   if (event.key === storageKey || event.key === null) {
     progress = readProgress();
