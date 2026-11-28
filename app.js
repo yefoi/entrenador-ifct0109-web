@@ -158,7 +158,7 @@ function home() {
     '<section><div class="section-head"><div><h2>Itinerario de aprendizaje</h2><p>Los cinco módulos del curso, con una práctica y una evaluación en cada uno.</p></div>' +
     '<a class="text-link" href="#modulos">Ver módulos</a></div><div class="module-grid">' + modules.map(moduleCard).join("") +
     '</div></section><section class="featured card"><div class="emblem blue">' + icon("terminal") +
-    '</div><div><h2>Retos de Linux</h2><p>Practica comandos y SSH en una terminal simulada.</p></div>' +
+    '</div><div><h2>Retos de Linux</h2><p>Practica comandos, SSH y casos de guardia en una terminal simulada.</p></div>' +
     '<a class="button secondary" href="#bandit">Abrir laboratorio</a></section>' +
     '<section class="featured card"><div class="emblem gold">' + icon("clipboard") +
     '</div><div><h2>Simulacro final</h2><p>Repasa los cinco módulos en una sesión de diez preguntas.</p></div>' +
@@ -243,7 +243,7 @@ function progressPage() {
     (progress.scores.final === undefined ? "Pendiente" : "Mejor resultado " + progress.scores.final + "%") +
     '</p></div><a class="button secondary" href="#test/final">Abrir simulacro</a></section>' +
     '<section class="card tracking progress-note"><div><h2>Retos de Linux</h2><p>' + linuxLab.summary(progress.linux) +
-    '</p></div><a class="button secondary" href="#bandit">Abrir laboratorio</a></section>';
+    '</p></div><a class="button secondary" href="#bandit">Abrir laboratorio</a></section>' + linuxLab.skillProgress(progress.linux);
 }
 
 function coursePage() {
@@ -365,7 +365,7 @@ function currentView(route) {
   const {page, module, subpage, value, code} = route;
   if (page === "modulos") return moduleList();
   if (page === "practicas") return labList();
-  if (page === "bandit") return linuxLab.view(code, progress.linux);
+  if (page === "bandit") return linuxLab.view(code, subpage, progress.linux);
   if (page === "evaluaciones") return testsList();
   if (page === "progreso") return progressPage();
   if (page === "curso") return coursePage();
@@ -459,7 +459,7 @@ function submitExercise(event) {
 }
 
 function handleAction(event) {
-  if (linuxLab.reset(event)) return;
+  if (linuxLab.reset(event, render)) return;
   const button = event.target.closest("button");
   if (!button) return;
   const {module} = activeRoute();

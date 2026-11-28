@@ -96,7 +96,8 @@ const linuxLab = (() => {
         destination: "guardia@nodo.example", port: "2244", home: "/home/guardia",
         files: { "/home/guardia/control.txt": file("Control de guardia\nEstado: REVISION-OK\n") }
       }
-    }
+    },
+    ...guardiaLab.levels
   ];
 
   const help = [
@@ -108,7 +109,7 @@ const linuxLab = (() => {
     "sort [ARCHIVO]           Ordena líneas",
     "uniq [-c] [ARCHIVO]      Agrupa líneas consecutivas",
     "sha256sum ARCHIVO…       Muestra el hash de las copias del reto",
-    "ssh -p PUERTO NOMBRE@HOST  Abre la sesión simulada del último reto",
+    "ssh -p PUERTO NOMBRE@HOST  Abre la sesión simulada del reto 8",
     "exit                    Sale de la sesión simulada",
     "clear                   Limpia la pantalla",
     "sort ARCHIVO | uniq -c   Ejemplo de encadenamiento"
@@ -130,9 +131,10 @@ const linuxLab = (() => {
     return next < 0 ? levels.length - 1 : next;
   }
 
-  function newState(index) {
+  function newState(index, review = false) {
     return {
-      index, cwd: homeDir, remote: false, output: [], history: [], historyCursor: 0,
+      index, review, reviewFinished: false, scenario: levels[index].build?.(review),
+      cwd: homeDir, remote: false, output: [], history: [], historyCursor: 0,
       message: "Escribe help para ver los comandos disponibles."
     };
   }
@@ -154,7 +156,7 @@ const linuxLab = (() => {
 
   function currentFiles() {
     const level = levels[state.index];
-    return state.remote ? level.remote.files : level.files;
+    return state.remote ? level.remote.files : state.scenario?.files ?? level.files;
   }
 
   function getFile(path) {
@@ -186,8 +188,10 @@ const linuxLab = (() => {
   function inputText(args, stdin, usage) {
     if (args.length > 1 || (!args.length && stdin === undefined)) throw new Error("Uso: " + usage);
     if (!args.length) return stdin;
-    const entry = getFile(args[0]);
-    if (!entry) throw new Error("Archivo no encontrado: " + args[0]);
+    const path = resolvePath(args[0]);
+    const entry = currentFiles()[path];
+    if (!entry) throw new Error("Archivo no encontrado: " + args[0] + ". Comprueba dónde estás con pwd y revisa el nombre con ls.");
+    state.scenario?.observe(path);
     return entry.text;
   }
 
@@ -230,7 +234,7 @@ const linuxLab = (() => {
 
   function startRemote(args) {
     const remote = levels[state.index].remote;
-    if (!remote || state.remote) throw new Error("La sesión SSH simulada está disponible en el último reto desde la terminal local.");
+    if (!remote || state.remote) throw new Error("La sesión SSH simulada está disponible en el reto 8 desde la terminal local.");
     if (args.length !== 3 || args[0] !== "-p" || args[1] !== remote.port || args[2] !== remote.destination) {
       throw new Error("El destino o puerto no coincide con el escenario. Revisa acceso.txt.");
     }
@@ -240,13 +244,17 @@ const linuxLab = (() => {
   }
 
   function run([command, ...args], stdin) {
+    const scenario = state.scenario;
+    if (scenario?.commands && Object.hasOwn(scenario.commands, command)) {
+      return scenario.commands[command](args, resolvePath);
+    }
     switch (command) {
-      case "help": return help;
+      case "help": return scenario?.help ? help + "\n\n" + guardiaLab.helpNote + "\n" + scenario.help.join("\n") : help;
       case "pwd": return state.cwd;
       case "ls": return listFiles(args);
       case "cd": {
         const target = resolvePath(args[0] ?? "~");
-        if (args.length > 1 || !directoryNames(target).length) throw new Error("Carpeta no encontrada: " + (args[0] ?? "~"));
+        if (args.length > 1 || !directoryNames(target).length) throw new Error("Carpeta no encontrada: " + (args[0] ?? "~") + ". Usa pwd y ls para orientarte.");
         state.cwd = target;
         return "";
       }
@@ -309,6 +317,8 @@ const linuxLab = (() => {
     output.innerHTML = transcript();
     output.scrollTop = output.scrollHeight;
     document.querySelector("#terminal-prompt").textContent = promptText();
+    const checklist = document.querySelector("#guard-checklist");
+    if (checklist) checklist.innerHTML = guardiaLab.checklist(state.scenario);
   }
 
   function levelLinks(index) {
@@ -327,40 +337,85 @@ const linuxLab = (() => {
     return completedCount(records) + " de " + levels.length + " retos resueltos";
   }
 
-  function view(requested, records) {
+  const skills = [
+    ["Navegación y lectura de archivos", [1, 2]],
+    ["Permisos y mínimo privilegio", [3, 9]],
+    ["Análisis de registros", [4, 5, 10]],
+    ["Integridad y recuperación", [6, 12]],
+    ["SSH y validación de HTTPS", [7, 8, 11]],
+    ["Diagnóstico y cierre de incidencias", [13]]
+  ];
+
+  function skillProgress(records) {
+    return '<section class="card resource-card"><h2>Habilidades practicadas</h2><ul>' + skills.map(([title, steps]) => {
+      const done = steps.filter(step => records[step] === true).length;
+      const advanced = steps.at(-1);
+      const hasReview = advanced > 8 && records[advanced] === true;
+      const hasWork = done > 0;
+      const label = hasReview ? "Repasar con otros datos" : "Volver al reto";
+      const route = hasReview ? advanced + "/repaso" : steps.find(step => records[step] === true);
+      const link = hasWork ? '<a class="button secondary" href="#bandit/' + route + '" aria-label="' +
+        label + ': ' + escapeHtml(title) + '">' + label + '</a>' : "";
+      return '<li class="resource-row"><div class="resource-body"><h3>' + escapeHtml(title) + '</h3><p>' +
+        done + " de " + steps.length + ' retos resueltos</p></div>' + link + '</li>';
+    }).join("") + "</ul></section>";
+  }
+
+  function ticketKey(index, review) {
+    return "ticket/" + (index + 1) + (review ? "/repaso" : "");
+  }
+
+  function solvedChallenge(level, count) {
+    const title = state.review ? "Repaso completado" : count === levels.length ? "Itinerario completado" : "Reto resuelto";
+    const next = state.index + 1 < levels.length
+      ? '<a class="button primary" href="#bandit/' + (state.index + 2) + '">Siguiente reto</a>' : "";
+    const repeat = state.review
+      ? '<button class="button secondary" type="button" data-linux-reset>Repetir repaso</button>'
+      : state.scenario ? '<a class="button secondary" href="#bandit/' + (state.index + 1) + '/repaso">Repasar con otros datos</a>' : "";
+    return '<div class="linux-solved" id="linux-solved" tabindex="-1"><strong>' + title + '</strong><p>' +
+      escapeHtml(level.explanation) + '</p></div>' +
+      guardiaLab.ticketView(completed[ticketKey(state.index, state.review)]) +
+      '<div class="guard-actions">' + (state.review ? "" : next) + repeat + '</div>';
+  }
+
+  function view(requested, variant, records) {
     completed = records;
     const unlocked = nextIndex();
     const number = Number(requested);
     const requestedIndex = Number.isInteger(number) && number >= 1 && number <= levels.length ? number - 1 : null;
     const index = Math.min(requestedIndex ?? state?.index ?? unlocked, unlocked);
-    if (requestedIndex !== null && requestedIndex > unlocked) history.replaceState(history.state, "", "#bandit/" + (index + 1));
-    if (state?.index !== index) state = newState(index);
     const level = levels[index];
-    const solved = isDone(index);
+    const review = variant === "repaso" && requestedIndex === index && Boolean(level.build) && isDone(index);
+    if ((requestedIndex !== null && requestedIndex > unlocked) || (variant === "repaso" && !review)) {
+      history.replaceState(history.state, "", "#bandit/" + (index + 1));
+    }
+    if (state?.index !== index || state.review !== review) state = newState(index, review);
+    const solved = review ? state.reviewFinished : isDone(index);
+    const scenario = state.scenario;
+    const hints = scenario?.hints ?? level.hints;
     const count = completedCount(records);
     const currentProgress = summary(records);
-    const answerView = solved ?
-      '<div class="linux-solved" id="linux-solved" tabindex="-1"><strong>' + (count === levels.length ? "Itinerario completado" : "Reto resuelto") + "</strong><p>" +
-      escapeHtml(level.explanation) + "</p></div>" + (index + 1 < levels.length ?
-        '<a class="button primary" href="#bandit/' + (index + 2) + '">Siguiente reto</a>' : "") :
+    const answerView = solved ? solvedChallenge(level, count) : scenario ? guardiaLab.form(scenario) :
       '<form id="linux-answer"><label for="challenge-answer">' + escapeHtml(level.question) + '</label><div class="answer-entry">' +
       '<input id="challenge-answer" name="answer" maxlength="80" required autocomplete="off" autocapitalize="off" spellcheck="false"><button class="button primary" type="submit">Comprobar respuesta</button></div>' +
       '<p class="linux-answer-error" id="linux-answer-error" role="status"></p></form>';
     return '<header class="page-title linux-heading"><div><p class="eyebrow">Laboratorio · Linux y SSH</p><h1>Retos de Linux</h1>' +
-      '<p>Entrena en una terminal simulada con ocho retos inspirados en la progresión de Bandit.</p></div>' +
+      '<p>Practica Linux y SSH en una terminal simulada y aplica lo aprendido a casos de guardia.</p></div>' +
       '<a class="button secondary" href="' + officialUrl + '" target="_blank" rel="noopener noreferrer">Bandit oficial</a></header>' +
       '<div class="linux-layout"><aside class="card level-panel"><h2>Itinerario de retos</h2><p class="level-progress">' + currentProgress + "</p>" +
       bar(count / levels.length * 100, currentProgress) + '<ol class="level-list">' + levelLinks(index) + '</ol></aside>' +
-      '<div class="linux-content"><section class="card challenge-brief"><p class="eyebrow">Reto ' + (index + 1) + " de " + levels.length +
-      "</p><h2>" + escapeHtml(level.title) + "</h2><p>" + escapeHtml(level.task) + "</p></section>" +
+      '<div class="linux-content"><section class="card challenge-brief"><p class="eyebrow">' +
+      (review ? "Repaso · Otros datos" : "Reto " + (index + 1) + " de " + levels.length) +
+      "</p><h2>" + escapeHtml(level.title) + "</h2><p>" + escapeHtml(level.task) + "</p>" +
+      (scenario && !solved ? '<div id="guard-checklist">' + guardiaLab.checklist(scenario) + '</div>' : "") + '</section>' +
       '<section class="terminal-panel" aria-labelledby="terminal-title"><header class="terminal-top"><h2 id="terminal-title">' +
       icon("terminal") + ' Terminal simulada</h2><button class="terminal-reset" type="button" data-linux-reset>Reiniciar terminal</button></header>' +
       '<div class="terminal-log" id="terminal-log" role="log" aria-label="Salida de la terminal" tabindex="0">' + transcript() +
       '</div><form id="linux-terminal" class="terminal-line"><label for="terminal-command" class="visually-hidden">Comando de terminal</label>' +
       '<span id="terminal-prompt" aria-hidden="true">' + escapeHtml(promptText()) + '</span><input id="terminal-command" name="command" maxlength="180" autocomplete="off" autocapitalize="off" spellcheck="false">' +
       '<button class="terminal-run" type="submit">Ejecutar</button></form></section>' +
-      '<details class="card linux-hints"><summary>Ver pistas</summary><p>' + escapeHtml(level.hints[0]) +
-      '</p><details><summary>Ver pista concreta</summary><p>' + escapeHtml(level.hints[1]) + '</p></details></details>' +
+      '<details class="card linux-hints"><summary>Ver pistas</summary><p>' + escapeHtml(hints[0]) +
+      '</p><details><summary>Ver pista concreta</summary><p>' + escapeHtml(hints[1]) + '</p></details></details>' +
       '<section class="card linux-answer" aria-label="Respuesta del reto">' + answerView + '</section></div></div>';
   }
 
@@ -377,24 +432,38 @@ const linuxLab = (() => {
       runLine(line);
       field.value = "";
       updateTerminal();
+      const feedback = state.scenario && document.querySelector("#linux-answer-error");
+      if (feedback) feedback.textContent = "";
       field.focus();
       return true;
     }
-    const response = form.elements.answer.value.trim().toLowerCase();
-    if (response !== levels[state.index].answer.toLowerCase()) {
-      document.querySelector("#linux-answer-error").textContent = "Aún no coincide. Revisa la salida de la terminal o abre una pista.";
+    const scenario = state.scenario;
+    const formData = new FormData(form);
+    const error = scenario ? guardiaLab.validate(scenario, formData) :
+      String(formData.get("answer") ?? "").trim().toLowerCase() !== levels[state.index].answer.toLowerCase() ?
+        "Aún no coincide. Revisa la salida de la terminal o abre una pista." : "";
+    if (error) {
+      document.querySelector("#linux-answer-error").textContent = error;
       return true;
     }
-    completed[state.index + 1] = true;
+    if (state.review) state.reviewFinished = true;
+    else completed[state.index + 1] = true;
+    const ticket = scenario && guardiaLab.ticket(scenario, formData);
+    if (ticket) completed[ticketKey(state.index, state.review)] = ticket;
     save();
     render("#linux-solved");
     document.querySelector("#linux-solved").scrollIntoView({ block: "nearest" });
     return true;
   }
 
-  function reset(event) {
+  function reset(event, render) {
     if (!event.target.closest("[data-linux-reset]")) return false;
-    state = newState(state.index);
+    state = newState(state.index, state.review);
+    if (state.scenario) {
+      render("#terminal-command");
+      document.querySelector("#terminal-command").scrollIntoView({ block: "nearest" });
+      return true;
+    }
     updateTerminal();
     const input = document.querySelector("#terminal-command");
     input.value = "";
@@ -424,9 +493,10 @@ const linuxLab = (() => {
 
   window.render_game_to_text = () => JSON.stringify(state && document.querySelector("#linux-terminal") ? {
     level: state.index + 1, title: levels[state.index].title, task: levels[state.index].task,
-    resolved: isDone(state.index), progress: summary(completed), workingDirectory: state.cwd,
+    resolved: state.review ? state.reviewFinished : isDone(state.index), review: state.review,
+    progress: summary(completed), workingDirectory: state.cwd,
     terminal: state.remote ? "ssh-simulado" : "local", output: state.output.at(-1)?.result ?? state.message
   } : { mode: "fuera del laboratorio" });
 
-  return { view, summary, submit, reset, historyKeys, revealCurrentLevel };
+  return { view, summary, skillProgress, submit, reset, historyKeys, revealCurrentLevel };
 })();

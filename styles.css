@@ -32,8 +32,8 @@ h1 { font-size: clamp(2rem, 4vw, 3.1rem); }
 h2 { font-size: clamp(1.36rem, 2.3vw, 1.75rem); }
 h3 { font-size: 1.19rem; }
 svg { display: block; flex: none; }
-.skip-link { position: fixed; z-index: 5; top: 10px; left: 10px; padding: 10px 18px; background: white; transform: translateY(-200%); }
-.skip-link:focus { transform: none; }
+.skip-link { position: fixed; z-index: 5; top: 10px; left: 10px; padding: 10px 18px; background: white; transform: translateY(-200%); opacity: 0; pointer-events: none; }
+.skip-link:focus { transform: none; opacity: 1; pointer-events: auto; }
 
 .app-shell { min-height: 100vh; display: grid; grid-template-columns: 226px minmax(0, 1fr); }
 
@@ -306,7 +306,7 @@ svg { display: block; flex: none; }
 .level-done { color: #18704e; }
 .level-done svg, .level-locked svg { width: 16px; height: 16px; }
 .challenge-brief, .linux-answer { padding: 1.05rem 1.15rem; }
-.challenge-brief > p:last-child { color: var(--muted); margin-top: .42rem; }
+.challenge-brief h2 + p { color: var(--muted); margin-top: .42rem; }
 .challenge-brief .eyebrow { margin-bottom: .34rem; }
 
 .terminal-panel {
@@ -372,6 +372,40 @@ svg { display: block; flex: none; }
 .linux-answer-error:empty { margin-top: 0; }
 .linux-solved { margin-bottom: .75rem; color: #175d43; }
 .linux-solved p { color: var(--muted); margin-top: .27rem; }
+.guard-checks { list-style: none; display: grid; gap: .3rem; margin: .85rem 0 0; padding: .75rem 0 0; border-top: 1px solid var(--border); }
+.guard-checks li { position: relative; display: flex; gap: .48rem; align-items: baseline; color: var(--muted); font-size: .91rem; }
+.guard-check-mark { flex: 0 0 1em; text-align: center; font-weight: 700; }
+.guard-checks .guard-check-done { color: #176246; }
+.guard-form { display: grid; gap: .65rem; }
+.guard-form h2 { font-size: 1.2rem; }
+.guard-field label { margin-bottom: .24rem; }
+.guard-field :is(input, select, textarea) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  color: var(--ink);
+  background-color: white;
+  border: 1px solid #c1cfe6;
+  border-radius: 8px;
+  padding: .5rem .6rem;
+  font: inherit;
+}
+.guard-field select {
+  appearance: none;
+  padding-right: 2rem;
+  background: linear-gradient(45deg, transparent 50%, #435b83 50%) right 17px center / 5px 5px no-repeat,
+    linear-gradient(135deg, #435b83 50%, transparent 50%) right 12px center / 5px 5px no-repeat white;
+}
+.guard-field textarea { resize: vertical; }
+.guard-field textarea::placeholder { color: #596a86; }
+.guard-form .linux-answer-error:empty { display: none; }
+.guard-form .button { justify-self: start; }
+.guard-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+.guard-ticket { margin: 0 0 .8rem; padding: .8rem .9rem; background: #f1f6ff; border-radius: 9px; }
+.guard-ticket dt { font-weight: 680; }
+.guard-ticket dd { margin: .12rem 0 0; color: var(--muted); overflow-wrap: anywhere; }
+.guard-ticket dd + dt { margin-top: .55rem; }
 
 @media (max-width: 960px) {
   .linux-layout { grid-template-columns: minmax(0, 1fr); gap: .8rem; }
