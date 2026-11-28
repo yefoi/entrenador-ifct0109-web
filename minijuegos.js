@@ -149,16 +149,17 @@ const miniGameContent = [
       ], "La medida del volumen y el error en el mismo recurso justifican investigar la capacidad de almacenamiento.")
     ]
   }
-];
+].map(area => ({ ...area, games: [...area.games, practiceSimulations.game(area.code)] }));
 
 const miniGames = (() => {
   const scorePerGame = 60;
   const allGames = miniGameContent.flatMap(area => area.games);
   const gamesById = new Map(miniGameContent.flatMap(area => area.games.map(game => [game.id, { game, area }])));
-  const typeLabels = { clasificar: "Clasificación", ordenar: "Secuencia", evidencias: "Selección de evidencias" };
-  const typeIcons = { clasificar: "layers", ordenar: "activity", evidencias: "search" };
+  const typeLabels = { clasificar: "Clasificación", ordenar: "Secuencia", evidencias: "Selección de evidencias", simulacion: "Simulación" };
+  const typeIcons = { clasificar: "layers", ordenar: "activity", evidencias: "search", simulacion: "terminal" };
   let attempts;
   let recorded = {};
+  let pending = {};
 
   function count(records) {
     return allGames.filter(game => Number.isInteger(records[game.id])).length;
@@ -167,6 +168,10 @@ const miniGames = (() => {
   function stats(records) {
     const completed = count(records);
     return { completed, total: allGames.length, xp: completed * scorePerGame };
+  }
+
+  function errorsCount(records) {
+    return allGames.filter(game => records[game.id] === true).length;
   }
 
   function groupName(area) {
@@ -197,22 +202,51 @@ const miniGames = (() => {
 
   function catalogue(records) {
     const { completed, total } = stats(records);
-    return header("Práctica interactiva", "Minijuegos", "Clasifica situaciones, ordena intervenciones y selecciona evidencias en los cinco itinerarios.") +
+    return header("Práctica interactiva", "Minijuegos", "Clasifica situaciones, ordena intervenciones, selecciona evidencias y prueba decisiones en los cinco itinerarios.") +
       '<section class="card tracking mini-game-tracking"><div><h2>Tu avance</h2><p>' + completed + ' de ' + total +
-      ' minijuegos completados</p></div><div class="xp-tag">60 XP por primer cierre</div>' +
+      ' minijuegos completados</p></div><a class="button secondary" href="#minijuegos/errores">Repasar mis errores</a>' +
       bar(Math.round(completed / total * 100), "Avance de minijuegos") + '</section>' +
       miniGameContent.map(area => '<section class="mini-game-module"><div class="section-head"><h2>' + escapeHtml(groupName(area)) +
         '</h2></div>' + groupCards(area, records) + '</section>').join("");
   }
 
-  function begin(game, resume = false) {
+  function errorCatalogue() {
+    const reviews = allGames.filter(game => pending[game.id] === true);
+    const body = reviews.length ? '<div class="module-grid mini-game-grid">' + reviews.map(game => {
+      const { area } = gamesById.get(game.id);
+      return '<article class="card mini-game-card game-review-card"><p class="topic-label">' + escapeHtml(groupName(area)) +
+        '</p><h3>' + escapeHtml(game.title) + '</h3><p class="muted">' + typeLabels[game.type] +
+        '</p><a class="button secondary full" data-review-id="' + game.id + '" href="#minijuegos/' + game.id +
+        '/errores" aria-label="Repasar ' + escapeHtml(game.title) + '">Repasar con otros datos</a></article>';
+    }).join("") + '</div>' : '<section class="card reading"><h2>No quedan errores pendientes</h2><p>Los casos en los que te equivoques aparecerán aquí.</p>' +
+      '<div class="actions"><a class="button secondary" href="#minijuegos">Ver minijuegos</a></div></section>';
+    return header("Práctica interactiva", "Repasar mis errores", "Practica la misma habilidad con otro caso. Un repaso sin fallos retira el caso de la lista.") + body;
+  }
+
+  function gameVersion(game, review) {
+    if (!review || game.type === "simulacion") return game;
+    const variant = miniGameAlternates[game.id];
+    if (variant.cards) {
+      const cards = variant.cards.map(([text, category, explanation]) => ({ text, category, explanation }));
+      return { ...game, ...variant, cards };
+    }
+    if (variant.options) {
+      const options = variant.options.map(([text, correct]) => ({ text, correct }));
+      return { ...game, ...variant, options };
+    }
+    return { ...game, ...variant };
+  }
+
+  function begin(original, resume = false, review = false) {
+    const game = gameVersion(original, review);
     const order = game.type === "ordenar" ? shuffled(game.steps.map((_, index) => index)) : [];
     if (order.length > 1 && order.every((step, index) => step === index)) order.push(order.shift());
     const previous = recorded[game.id];
     attempts = {
-      id: game.id, index: 0, mistakes: 0, queue: [], selected: [], order,
-      note: "", correct: false, done: resume && Number.isInteger(previous),
-      score: previous, earned: false
+      id: game.id, game, review, index: 0, mistakes: 0, queue: [], selected: [], order,
+      note: "", advisory: false, correct: false, done: !review && resume && Number.isInteger(previous),
+      score: previous, earned: false, evidence: [],
+      simulation: game.type === "simulacion" ? game.build(review) : null
     };
   }
 
@@ -223,7 +257,7 @@ const miniGames = (() => {
   }
 
   function feedback() {
-    return '<p id="game-feedback" class="game-feedback ' + (attempts.correct ? "success-text" : "review-text") +
+    return '<p id="game-feedback" class="game-feedback ' + (attempts.correct ? "success-text" : attempts.advisory ? "muted" : "review-text") +
       '" aria-live="polite" tabindex="-1">' + escapeHtml(attempts.note) + '</p>';
   }
 
@@ -264,67 +298,109 @@ const miniGames = (() => {
   }
 
   function result(game, area) {
-    return breadcrumb("Minijuegos", "#minijuegos", groupName(area)) +
+    const title = attempts.review ? "Repaso completado" : "Minijuego completado";
+    const info = attempts.review ? (pending[game.id] ? "Este caso sigue pendiente de repaso." : "Caso repasado con datos distintos.") :
+      (attempts.earned ? "Ganaste 60 XP" : "Mejor puntuación " + recorded[game.id] + " %");
+    const trace = attempts.evidence.length ? '<ul class="sim-results sim-result-evidence">' +
+      attempts.evidence.map(item => '<li>' + escapeHtml(item) + '</li>').join("") + '</ul>' : "";
+    return gameBreadcrumb(area) +
       '<section class="card results mini-game-result"><span class="emblem lime">' + icon("trophy") + '</span><div>' +
-      '<p class="eyebrow">' + escapeHtml(game.title) + '</p><h1>Minijuego completado</h1><p>' + escapeHtml(game.lesson) +
+      '<p class="eyebrow">' + escapeHtml(game.title) + '</p><h1>' + title + '</h1><p>' + escapeHtml(game.lesson) +
       '</p></div><p class="score game-score"><strong>' + attempts.score + ' %</strong><span>' +
-      (attempts.earned ? "Ganaste 60 XP" : "Mejor puntuación " + recorded[game.id] + " %") +
-      '</span></p><div class="actions"><button class="button primary" type="button" data-game-action="retry">Volver a jugar</button>' +
-      '<a href="#minijuegos" class="button secondary">Ver minijuegos</a></div></section>';
+      info + '</span></p>' + trace + '<div class="actions"><button class="button primary" type="button" data-game-action="retry">' +
+      (attempts.review ? "Repetir repaso" : "Volver a jugar") + '</button>' +
+      (attempts.review ? '<a href="#minijuegos/errores" class="button secondary">Volver a mis errores</a>' :
+        '<a href="#minijuegos" class="button secondary">Ver minijuegos</a>') + '</div></section>';
   }
 
-  function view(id, variant, records) {
-    recorded = records;
+  function gameBreadcrumb(area) {
+    return attempts.review ? breadcrumb("Mis errores", "#minijuegos/errores", groupName(area)) :
+      breadcrumb("Minijuegos", "#minijuegos", groupName(area));
+  }
+
+  function view(id, variant, store) {
+    recorded = store.games;
+    pending = store.gameErrors;
+    if (id === "errores") return errorCatalogue();
     const item = gamesById.get(id);
-    if (!item) return catalogue(records);
-    const { game, area } = item;
+    if (!item) return catalogue(recorded);
+    const review = variant === "errores";
     if (variant === "repetir") {
-      begin(game);
-      history.replaceState(history.state, "", "#minijuegos/" + game.id);
-    } else if (attempts?.id !== id) begin(game, true);
+      begin(item.game);
+      history.replaceState(history.state, "", "#minijuegos/" + id);
+    } else if (attempts?.id !== id || attempts.review !== review) begin(item.game, true, review);
+    const { game } = attempts;
+    const { area } = item;
     if (attempts.done) return result(game, area);
-    const board = game.type === "clasificar" ? classifyBoard(game) : game.type === "ordenar" ? orderBoard(game) : evidenceBoard(game);
+    const board = attempts.simulation ? '<div class="sim-panel">' + attempts.simulation.body() + feedback() + '</div>' :
+      game.type === "clasificar" ? classifyBoard(game) : game.type === "ordenar" ? orderBoard(game) : evidenceBoard(game);
     const directions = game.type === "ordenar" ? "Pulsa las acciones en el orden que aplicarías. Pulsa una acción colocada para quitarla." :
       game.type === "evidencias" ? "Marca las fichas que apoyan la decisión y comprueba tu selección." : "Elige una categoría para cada ficha.";
-    return breadcrumb("Minijuegos", "#minijuegos", groupName(area)) +
+    const reward = review ? "Repaso con datos distintos" : Number.isInteger(recorded[game.id]) ? "Repaso" : "+60 XP al completar";
+    return gameBreadcrumb(area) +
       header(typeLabels[game.type], escapeHtml(game.title), escapeHtml(game.description)) +
-      '<section class="card mini-game-board"><div class="game-instructions"><p>' + directions +
-      '</p><span class="xp-tag">' + (Number.isInteger(records[game.id]) ? "Repaso" : "+60 XP al completar") +
+      '<section class="card mini-game-board"><div class="game-instructions">' +
+      (attempts.simulation ? '' : '<p>' + directions + '</p>') + '<span class="xp-tag">' + reward +
       '</span></div>' + board + "</section>";
   }
 
-  function finish(game, save, render) {
+  function finish(game, save, render, evidence = []) {
     attempts.done = true;
     attempts.score = Math.max(20, 100 - attempts.mistakes * 15);
-    attempts.earned = !Number.isInteger(recorded[game.id]);
-    recorded[game.id] = Math.max(recorded[game.id] ?? 0, attempts.score);
+    attempts.evidence = evidence;
+    if (attempts.review) {
+      if (!attempts.mistakes) delete pending[game.id];
+    } else {
+      attempts.earned = !Number.isInteger(recorded[game.id]);
+      recorded[game.id] = Math.max(recorded[game.id] ?? 0, attempts.score);
+    }
     save();
     render("main");
     document.querySelector(".mini-game-result").scrollIntoView({ block: "nearest" });
   }
 
-  function mistake(note, render) {
+  function mistake(note, save, render) {
     attempts.mistakes++;
     attempts.correct = false;
+    attempts.advisory = false;
     attempts.note = note;
+    if (!pending[attempts.id]) {
+      pending[attempts.id] = true;
+      save();
+    }
     render("#game-feedback");
   }
 
   function handleAction(event, save, render) {
     const target = event.target.closest("[data-game-action]");
     if (!target || !attempts) return false;
-    const game = gamesById.get(attempts.id).game;
+    const { game } = attempts;
     const value = Number(target.value);
     switch (target.dataset.gameAction) {
       case "retry":
-        begin(game);
+        begin(gamesById.get(attempts.id).game, false, attempts.review);
         render("main");
         break;
+      case "sim": {
+        const { simAction, simValue } = target.dataset;
+        const outcome = attempts.simulation.act(simAction, simValue);
+        if (outcome?.complete) finish(game, save, render, outcome.evidence);
+        else if (outcome?.bad) mistake(outcome.message, save, render);
+        else {
+          attempts.correct = false;
+          attempts.advisory = true;
+          attempts.note = outcome?.message ?? "";
+          const focus = '[data-sim-action="' + CSS.escape(simAction) + '"]' +
+            (simValue === undefined ? "" : '[data-sim-value="' + CSS.escape(simValue) + '"]');
+          render(attempts.note ? "#game-feedback" : focus);
+        }
+        break;
+      }
       case "category": {
         if (attempts.correct) break;
         const item = game.cards[attempts.index];
         if (value !== item.category) {
-          mistake("Revisa qué propiedad o categoría describe el hecho principal.", render);
+          mistake("Revisa qué propiedad o categoría describe el hecho principal.", save, render);
         } else if (attempts.index === game.cards.length - 1) {
           finish(game, save, render);
         } else {
@@ -360,7 +436,7 @@ const miniGames = (() => {
         if (attempts.queue.length !== game.steps.length) break;
         const wrong = attempts.queue.findIndex((step, index) => step !== index);
         if (wrong === -1) finish(game, save, render);
-        else mistake("Revisa el paso " + (wrong + 1) + ". Piensa qué evidencia o preparación necesitas antes de esa acción.", render);
+        else mistake("Revisa el paso " + (wrong + 1) + ". Piensa qué evidencia o preparación necesitas antes de esa acción.", save, render);
         break;
       }
       case "clue":
@@ -372,7 +448,7 @@ const miniGames = (() => {
       case "check-evidence":
         if (attempts.selected.length !== game.options.filter(option => option.correct).length) break;
         if (attempts.selected.every(index => game.options[index].correct)) finish(game, save, render);
-        else mistake("Revisa qué fichas demuestran directamente lo que pide la decisión.", render);
+        else mistake("Revisa qué fichas demuestran directamente lo que pide la decisión.", save, render);
         break;
       default:
         return false;
@@ -384,9 +460,9 @@ const miniGames = (() => {
     return JSON.stringify(attempts?.id === id && attempts ? {
       scene: "minijuego", id: attempts.id, ficha: attempts.index + 1, fallos: attempts.mistakes,
       secuencia: attempts.queue, seleccion: attempts.selected, resultado: attempts.done ? attempts.score : null,
-      aviso: attempts.note
+      aviso: attempts.note, repaso: attempts.review, simulacion: attempts.simulation?.snapshot()
     } : { scene: "catálogo de minijuegos" });
   }
 
-  return { stats, moduleSection, view, handleAction, describe };
+  return { stats, errorsCount, moduleSection, view, handleAction, describe };
 })();

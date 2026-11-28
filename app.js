@@ -49,15 +49,20 @@ let storageWorks = true;
 function readProgress() {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
+    const games = saved?.games ?? {};
+    const gameErrors = saved?.gameErrors ?? Object.fromEntries(Object.entries(games)
+      .filter(([, score]) => Number.isInteger(score) && score < 100)
+      .map(([id]) => [id, true]));
     return {
       lessons: saved?.lessons ?? {},
       labs: saved?.labs ?? {},
       scores: saved?.scores ?? {},
       linux: saved?.linux ?? {},
-      games: saved?.games ?? {}
+      games,
+      gameErrors
     };
   } catch {
-    return { lessons: {}, labs: {}, scores: {}, linux: {}, games: {} };
+    return { lessons: {}, labs: {}, scores: {}, linux: {}, games: {}, gameErrors: {} };
   }
 }
 
@@ -145,7 +150,7 @@ function achievementPanel(player, course) {
     ["activity", "Turno completo", "Cierra los cinco casos de guardia.", linux.solved[1] === 5],
     ["servers", "Operaciones completadas", "Resuelve los seis retos de Operaciones.", linux.solved[2] === 6],
     ["shield", "Especialización completada", "Resuelve los ocho retos de Especialización.", linux.solved[3] === 8],
-    ["gamepad", "Minijuegos al completo", "Completa los 15 minijuegos.", games.completed === games.total],
+    ["gamepad", "Minijuegos al completo", "Completa los " + games.total + " minijuegos.", games.completed === games.total],
     ["book", "Ruta de estudio", "Completa las 25 actividades del itinerario.", course.done === course.total],
     ["trophy", "Repaso superado", "Alcanza un 60 % o más en el repaso general.", progress.scores.final >= passThreshold]
   ];
@@ -312,6 +317,8 @@ function progressPage() {
     '</p></div><a class="button secondary" href="#bandit">Abrir laboratorio</a></section>' +
     '<section class="card tracking progress-note"><div><h2>Minijuegos</h2><p>' + player.games.completed + ' de ' +
     player.games.total + ' minijuegos completados</p></div><a class="button secondary" href="#minijuegos">Abrir minijuegos</a></section>' +
+    '<section class="card tracking progress-note"><div><h2>Repaso de errores</h2><p>' +
+    miniGames.errorsCount(progress.gameErrors) + ' casos pendientes de repaso</p></div><a class="button secondary" href="#minijuegos/errores">Repasar mis errores</a></section>' +
     linuxLab.skillProgress(progress.linux) +
     '<details class="card linux-hints xp-help"><summary>Cómo se gana XP</summary><p>Lección leída, 15 XP. Práctica resuelta, 90 XP. Autoevaluación de módulo superada, 80 XP. Repaso general superado, 120 XP.</p>' +
     '<p>Cada minijuego da 60 XP la primera vez. Los retos de Linux dan 45, 80, 100 o 125 XP según el bloque. Cada variante de repaso da 25 XP la primera vez que la resuelves.</p></details>';
@@ -434,7 +441,7 @@ function currentView(route) {
   const {page, module, subpage, value, code} = route;
   if (page === "modulos") return moduleList();
   if (page === "practicas") return labList();
-  if (page === "minijuegos") return miniGames.view(code, subpage, progress.games);
+  if (page === "minijuegos") return miniGames.view(code, subpage, progress);
   if (page === "bandit") return linuxLab.view(code, subpage, progress.linux);
   if (page === "evaluaciones") return testsList();
   if (page === "progreso") return progressPage();

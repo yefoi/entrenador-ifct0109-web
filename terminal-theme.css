@@ -292,3 +292,52 @@ h3 { letter-spacing: -.015em; }
 @media (max-width: 520px) {
   .game-categories { grid-template-columns: minmax(0, 1fr); }
 }
+
+
+.sim-panel { display: grid; gap: .85rem; }
+.sim-brief { background: #202b3d; border: 1px solid var(--border); border-left: 3px solid #8fbf70; border-radius: 4px; padding: .85rem .9rem; }
+.sim-brief h2 { margin-bottom: .36rem; }
+.sim-brief p, .sim-source { color: var(--muted); }
+.sim-controls { display: flex; flex-wrap: wrap; gap: .45rem; }
+.sim-controls .button { white-space: normal; }
+.sim-panel .button[aria-pressed="true"] { background: #2a3f32; border-color: #93bf71; color: #e4f7d0; box-shadow: inset 0 -2px #73935b; }
+.sim-panel .sim-viewed:not([aria-pressed="true"]) { border-color: #647f74; }
+.sim-panel .game-feedback { margin: 0; }
+
+.sim-matrix { width: 100%; table-layout: fixed; border-collapse: collapse; background: #141b29; }
+.sim-matrix th, .sim-matrix td { padding: .55rem .45rem; border: 1px solid var(--border); text-align: center; overflow-wrap: anywhere; }
+.sim-matrix thead th { color: #c5d1e6; background: #222e41; font-size: .87rem; }
+.sim-matrix thead th:first-child { width: 33%; }
+.sim-matrix tbody th { color: #edf0e9; text-align: left; font-size: .9rem; }
+.sim-matrix .button { min-height: 42px; width: min(100%, 84px); }
+.sim-results { margin: 0; padding: .68rem .8rem .68rem 1.85rem; border: 1px solid var(--border); border-radius: 4px; background: #222d40; }
+.sim-results li + li { margin-top: .26rem; }
+.sim-result-evidence { grid-column: 1 / -1; color: #c7dfb2; }
+
+.sim-findings { display: grid; gap: .65rem; }
+.sim-finding, .sim-chain > section, .sim-timeline { display: grid; min-width: 0; align-content: start; gap: .55rem; padding: .78rem; background: #181f30; border: 1px solid var(--border); border-radius: 4px; }
+.sim-finding h3, .sim-chain h3, .sim-timeline h3 { font-size: 1.04rem; }
+.sim-source { min-height: 2.8rem; padding: .48rem .65rem; background: #242f44; border-radius: 4px; }
+.sim-event-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+.sim-event-grid .button { justify-content: flex-start; text-align: left; min-height: 48px; }
+.sim-timeline ol { list-style: none; padding: 0; margin: 0; }
+.sim-timeline li { display: grid; grid-template-columns: 4rem minmax(0, 1fr); align-items: start; gap: .42rem; padding-block: .32rem; }
+.sim-timeline li + li { border-top: 1px solid var(--border); }
+.sim-timeline time { color: var(--accent); font-family: var(--mono); font-size: .9rem; }
+.sim-chain, .sim-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: .55rem; }
+.sim-chain .button { justify-content: flex-start; text-align: left; min-height: 50px; }
+.sim-metrics > div { display: grid; gap: .24rem; align-content: start; padding: .65rem .75rem; background: #253244; border: 1px solid #495b71; border-radius: 4px; min-width: 0; }
+.sim-metrics span { color: var(--muted); font-size: .85rem; line-height: 1.32; }
+.sim-metrics strong { color: var(--accent); font: 650 clamp(1.18rem, 2.8vw, 1.75rem)/1.1 var(--display); overflow-wrap: anywhere; white-space: normal; }
+.sim-metrics-alert strong { color: var(--amber); }
+.game-review-card h3 { margin-bottom: .36rem; }
+
+@media (max-width: 650px) {
+  .sim-event-grid, .sim-chain { grid-template-columns: minmax(0, 1fr); }
+  .sim-metrics > div { padding: .48rem; }
+  .sim-matrix th, .sim-matrix td { padding: .4rem .27rem; }
+  .sim-matrix thead th { font-size: .76rem; }
+  .sim-matrix .button { padding-inline: .32rem; }
+  .mini-game-tracking { grid-template-columns: minmax(0, 1fr); }
+  .mini-game-tracking .button { justify-self: start; }
+}
