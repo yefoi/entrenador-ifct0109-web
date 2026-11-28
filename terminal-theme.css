@@ -345,7 +345,7 @@ h3 { letter-spacing: -.015em; }
 .terminal-log { padding: .72rem .94rem 0; min-height: 0; height: auto; max-height: none; overflow-y: visible; }
 .terminal-log:empty { padding-top: .22rem; }
 .terminal-entry p { white-space: pre-wrap; }
-.terminal-line { gap: .45rem; padding: .3rem .94rem .55rem; border-top: 0; }
+.terminal-line { position: sticky; bottom: 0; gap: .45rem; padding: .3rem .94rem .55rem; border-top: 0; background: #0b111d; }
 .terminal-line input { color: #f3f7ff; caret-color: var(--terminal-accent); border: 1px solid transparent; border-radius: 2px; background: transparent; padding: .25rem .12rem; }
 .terminal-line input:focus-visible { outline: 1px solid #668551; outline-offset: 0; }
 .terminal-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; padding: .55rem .75rem; border-top: 1px solid #334455; background: #141e2b; color: #bbc9da; font-size: .75rem; }
