@@ -149,13 +149,13 @@ const miniGameContent = [
       ], "La medida del volumen y el error en el mismo recurso justifican investigar la capacidad de almacenamiento.")
     ]
   }
-].map(area => ({ ...area, games: [...area.games, practiceSimulations.game(area.code)] }));
+].map(area => ({ ...area, games: [...area.games, practiceSimulations.game(area.code)], arcade: arcadeGames.game(area.code) }));
 
 const miniGames = (() => {
   const scorePerGame = 60;
-  const allGames = miniGameContent.flatMap(area => area.games);
-  const gamesById = new Map(miniGameContent.flatMap(area => area.games.map(game => [game.id, { game, area }])));
-  const typeLabels = { clasificar: "Clasificación", ordenar: "Secuencia", evidencias: "Selección de evidencias", simulacion: "Simulación" };
+  const gamesById = new Map(miniGameContent.flatMap(area => [area.arcade, ...area.games].map(game => [game.id, { game, area }])));
+  const allGames = Array.from(gamesById.values(), ({ game }) => game);
+  const typeLabels = { clasificar: "Clasificación", ordenar: "Secuencia", evidencias: "Selección de evidencias", simulacion: "Simulación", arcade: "Juego interactivo" };
   const typeIcons = { clasificar: "layers", ordenar: "activity", evidencias: "search", simulacion: "terminal" };
   let attempts;
   let recorded = {};
@@ -194,20 +194,34 @@ const miniGames = (() => {
     return '<div class="module-grid mini-game-grid">' + area.games.map(game => card(game, records)).join("") + '</div>';
   }
 
+  function arcadeCard(game, records) {
+    const finished = Number.isInteger(records[game.id]);
+    return '<article class="card arcade-card" data-theme="' + game.theme + '"><div class="arcade-card-art" aria-hidden="true">' +
+      '<i class="pixel-token token-' + game.theme + '"></i></div><div class="arcade-card-body"><div class="arcade-card-meta"><p>' +
+      escapeHtml(game.mechanic) + "</p>" + (finished ? pill("Mejor " + records[game.id] + " %", "success") : pill("60 XP")) +
+      '</div><h3>' + escapeHtml(game.title) + '</h3><p class="muted">' + escapeHtml(game.description) + '</p><a class="button secondary" href="#minijuegos/' +
+      game.id + (finished ? '/repetir' : '') + '" aria-label="' + (finished ? "Repetir " : "Jugar a ") + escapeHtml(game.title) + '">' +
+      (finished ? "Volver a jugar" : "Jugar") + "</a></div></article>";
+  }
+
   function moduleSection(module, records) {
     const area = miniGameContent.find(item => item.code === module.code);
-    return '<section class="mini-game-module"><div class="section-head"><div><h2>Minijuegos del módulo</h2></div></div>' +
-      groupCards(area, records) + '</section>';
+    return '<section class="mini-game-module"><div class="section-head"><h2>Minijuegos del módulo</h2></div>' +
+      '<div class="arcade-gallery">' + arcadeCard(area.arcade, records) + '</div><details class="card arcade-extra"><summary>Fichas y prácticas de repaso</summary>' +
+      groupCards(area, records) + '</details></section>';
   }
 
   function catalogue(records) {
     const { completed, total } = stats(records);
-    return header("Práctica interactiva", "Minijuegos", "Clasifica situaciones, ordena intervenciones, selecciona evidencias y prueba decisiones en los cinco itinerarios.") +
+    return header("Sala de juegos", "Minijuegos", "Explora la sala de auditoría, controla una red y recupera servicios en cinco juegos de ciberseguridad.") +
+      '<section class="arcade-catalogue" aria-label="Juegos interactivos"><div class="arcade-gallery">' +
+      miniGameContent.map(area => arcadeCard(area.arcade, records)).join("") + "</div></section>" +
       '<section class="card tracking mini-game-tracking"><div><h2>Tu avance</h2><p>' + completed + ' de ' + total +
       ' minijuegos completados</p></div><a class="button secondary" href="#minijuegos/errores">Repasar mis errores</a>' +
       bar(Math.round(completed / total * 100), "Avance de minijuegos") + '</section>' +
+      '<details class="card arcade-extra"><summary>Fichas y prácticas de repaso</summary>' +
       miniGameContent.map(area => '<section class="mini-game-module"><div class="section-head"><h2>' + escapeHtml(groupName(area)) +
-        '</h2></div>' + groupCards(area, records) + '</section>').join("");
+        '</h2></div>' + groupCards(area, records) + '</section>').join("") + '</details>';
   }
 
   function errorCatalogue() {
@@ -224,7 +238,7 @@ const miniGames = (() => {
   }
 
   function gameVersion(game, review) {
-    if (!review || game.type === "simulacion") return game;
+    if (!review || game.build) return game;
     const variant = miniGameAlternates[game.id];
     if (variant.cards) {
       const cards = variant.cards.map(([text, category, explanation]) => ({ text, category, explanation }));
@@ -246,7 +260,7 @@ const miniGames = (() => {
       id: game.id, game, review, index: 0, mistakes: 0, queue: [], selected: [], order,
       note: "", advisory: false, correct: false, done: !review && resume && Number.isInteger(previous),
       score: previous, earned: false, evidence: [],
-      simulation: game.type === "simulacion" ? game.build(review) : null
+      simulation: game.build ? game.build(review) : null
     };
   }
 
@@ -332,16 +346,18 @@ const miniGames = (() => {
     const { game } = attempts;
     const { area } = item;
     if (attempts.done) return result(game, area);
-    const board = attempts.simulation ? '<div class="sim-panel">' + attempts.simulation.body() + feedback() + '</div>' :
+    const arcade = game.type === "arcade";
+    const board = attempts.simulation ? '<div class="' + (arcade ? 'arcade-panel' : 'sim-panel') + '">' + attempts.simulation.body() + feedback() + '</div>' :
       game.type === "clasificar" ? classifyBoard(game) : game.type === "ordenar" ? orderBoard(game) : evidenceBoard(game);
     const directions = game.type === "ordenar" ? "Pulsa las acciones en el orden que aplicarías. Pulsa una acción colocada para quitarla." :
       game.type === "evidencias" ? "Marca las fichas que apoyan la decisión y comprueba tu selección." : "Elige una categoría para cada ficha.";
     const reward = review ? "Repaso con datos distintos" : Number.isInteger(recorded[game.id]) ? "Repaso" : "+60 XP al completar";
     return gameBreadcrumb(area) +
-      header(typeLabels[game.type], escapeHtml(game.title), escapeHtml(game.description)) +
-      '<section class="card mini-game-board"><div class="game-instructions">' +
+      header(arcade ? game.mechanic : typeLabels[game.type], escapeHtml(game.title), escapeHtml(game.description)) +
+      '<section class="card mini-game-board' + (arcade ? ' arcade-board' : '') + '"><div class="game-instructions">' +
       (attempts.simulation ? '' : '<p>' + directions + '</p>') + '<span class="xp-tag">' + reward +
-      '</span></div>' + board + "</section>";
+      '</span>' + (arcade ? '<button class="arcade-button" type="button" data-game-action="restart-arcade">Reiniciar partida</button>' : '') +
+      '</div>' + board + "</section>";
   }
 
   function finish(game, save, render, evidence = []) {
@@ -371,6 +387,59 @@ const miniGames = (() => {
     render("#game-feedback");
   }
 
+  function play(action, value, save, render, focus) {
+    const active = attempts;
+    function show(outcome) {
+      if (attempts !== active || !document.querySelector(".arcade-board")) return;
+      if (outcome?.complete) finish(active.game, save, render, outcome.evidence);
+      else if (outcome?.bad) mistake(outcome.message, save, render);
+      else {
+        active.correct = false;
+        active.advisory = true;
+        active.note = outcome?.message ?? "";
+        render(focus);
+      }
+    }
+    const outcome = active.simulation.act(action, value);
+    if (outcome instanceof Promise) outcome.then(show);
+    else show(outcome);
+  }
+
+  function handleKeys(event, save, render) {
+    if (!event.target.matches("[data-arcade-keyboard]") || event.altKey || event.ctrlKey || event.metaKey) return;
+    const movement = { ArrowUp: "arriba", w: "arriba", ArrowRight: "derecha", d: "derecha", ArrowDown: "abajo", s: "abajo", ArrowLeft: "izquierda", a: "izquierda" };
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    const direction = movement[key];
+    if (!direction && key !== "e" && key !== "Enter") return;
+    event.preventDefault();
+    play(direction ? "move" : "interact", direction, save, render, "[data-arcade-keyboard]");
+  }
+
+  function paint() {
+    const canvas = document.querySelector(".arcade-map canvas");
+    if (canvas) attempts.simulation.paint(canvas);
+  }
+
+  function handleDrag(event, save, render) {
+    const format = "application/x-entrenador-paquete";
+    if (event.type === "dragstart") {
+      const source = event.target.closest("[data-arcade-drag]");
+      if (!source) return;
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData(format, source.dataset.arcadeDrag + ":" + (source.dataset.arcadeValue ?? ""));
+      return;
+    }
+    const target = event.target.closest("[data-arcade-drop]");
+    if (!target || !event.dataTransfer.types.includes(format)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    if (event.type !== "drop") return;
+    const [action, sourceValue] = event.dataTransfer.getData(format).split(":");
+    if (action !== target.dataset.arcadeDrop) return;
+    const targetValue = action === "deliver" ? target.dataset.arcadeValue : sourceValue;
+    play(action, targetValue, save, render, action === "load" ? '[data-arcade-action="scan"]' : '[data-arcade-action="load"]');
+  }
+
   function handleAction(event, save, render) {
     const target = event.target.closest("[data-game-action]");
     if (!target || !attempts) return false;
@@ -378,9 +447,22 @@ const miniGames = (() => {
     const value = Number(target.value);
     switch (target.dataset.gameAction) {
       case "retry":
+      case "restart-arcade":
         begin(gamesById.get(attempts.id).game, false, attempts.review);
         render("main");
         break;
+      case "arcade": {
+        const { arcadeAction, arcadeValue } = target.dataset;
+        const focus = '[data-arcade-action="' + CSS.escape(arcadeAction) + '"]' +
+          (arcadeValue === undefined ? "" : '[data-arcade-value="' + CSS.escape(arcadeValue) + '"]');
+        const nextControl = {
+          station: "[data-arcade-keyboard]", load: '[data-arcade-action="scan"]',
+          scan: '[data-arcade-action="deliver"]:not(:disabled)', unload: '[data-arcade-action="load"]',
+          deliver: '[data-arcade-action="load"]'
+        };
+        play(arcadeAction, arcadeValue, save, render, nextControl[arcadeAction] ?? focus + ":not(:disabled)");
+        break;
+      }
       case "sim": {
         const { simAction, simValue } = target.dataset;
         const outcome = attempts.simulation.act(simAction, simValue);
@@ -464,5 +546,5 @@ const miniGames = (() => {
     } : { scene: "catálogo de minijuegos" });
   }
 
-  return { stats, errorsCount, moduleSection, view, handleAction, describe };
+  return { stats, errorsCount, moduleSection, view, handleAction, handleKeys, handleDrag, paint, describe };
 })();

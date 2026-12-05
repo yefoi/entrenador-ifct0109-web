@@ -476,6 +476,7 @@ function render(focus = "") {
   ).join("");
   updateHeader();
   if (route.page === "bandit") linuxLab.revealCurrentLevel();
+  if (route.page === "minijuegos") miniGames.paint();
   if (focus) (document.querySelector(focus) ?? root).focus({ preventScroll: true });
 }
 
@@ -565,6 +566,10 @@ root.addEventListener("change", updateAnswer);
 root.addEventListener("submit", submitExercise);
 root.addEventListener("click", handleAction);
 root.addEventListener("keydown", linuxLab.historyKeys);
+root.addEventListener("keydown", event => miniGames.handleKeys(event, saveProgress, render));
+for (const type of ["dragstart", "dragover", "drop"]) {
+  root.addEventListener(type, event => miniGames.handleDrag(event, saveProgress, render));
+}
 window.addEventListener("hashchange", routeChanged);
 window.addEventListener("resize", linuxLab.revealCurrentLevel);
 window.addEventListener("storage", event => {
