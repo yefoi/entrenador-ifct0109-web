@@ -157,6 +157,8 @@ const miniGames = (() => {
   const allGames = Array.from(gamesById.values(), ({ game }) => game);
   const typeLabels = { clasificar: "Clasificación", ordenar: "Secuencia", evidencias: "Selección de evidencias", simulacion: "Simulación", arcade: "Juego interactivo" };
   const typeIcons = { clasificar: "layers", ordenar: "activity", evidencias: "search", simulacion: "terminal" };
+  const arcadeAttempts = new Map();
+  const attemptKey = (id, review) => id + "/" + (review ? "variante" : "principal");
   let attempts;
   let recorded = {};
   let pending = {};
@@ -196,12 +198,16 @@ const miniGames = (() => {
 
   function arcadeCard(game, records) {
     const finished = Number.isInteger(records[game.id]);
+    const saved = arcadeAttempts.get(attemptKey(game.id, false));
+    const continuing = saved && !saved.done;
+    const replay = finished && !continuing;
+    const action = continuing ? "Continuar" : replay ? "Volver a jugar" : "Jugar";
     return '<article class="card arcade-card" data-theme="' + game.theme + '"><div class="arcade-card-art" aria-hidden="true">' +
       '<i class="pixel-token token-' + game.theme + '"></i></div><div class="arcade-card-body"><div class="arcade-card-meta"><p>' +
       escapeHtml(game.mechanic) + "</p>" + (finished ? pill("Mejor " + records[game.id] + " %", "success") : pill("60 XP")) +
       '</div><h3>' + escapeHtml(game.title) + '</h3><p class="muted">' + escapeHtml(game.description) + '</p><a class="button secondary" href="#minijuegos/' +
-      game.id + (finished ? '/repetir' : '') + '" aria-label="' + (finished ? "Repetir " : "Jugar a ") + escapeHtml(game.title) + '">' +
-      (finished ? "Volver a jugar" : "Jugar") + "</a></div></article>";
+      game.id + (replay ? '/repetir' : '') + '" aria-label="' +
+      (continuing ? "Continuar " : replay ? "Repetir " : "Jugar a ") + escapeHtml(game.title) + '">' + action + "</a></div></article>";
   }
 
   function moduleSection(module, records) {
@@ -262,6 +268,7 @@ const miniGames = (() => {
       score: previous, earned: false, evidence: [],
       simulation: game.build ? game.build(review) : null
     };
+    if (game.type === "arcade") arcadeAttempts.set(attemptKey(game.id, review), attempts);
   }
 
   function button(action, label, id, extra = "") {
@@ -323,6 +330,7 @@ const miniGames = (() => {
       '</p></div><p class="score game-score"><strong>' + attempts.score + ' %</strong><span>' +
       info + '</span></p>' + trace + '<div class="actions"><button class="button primary" type="button" data-game-action="retry">' +
       (attempts.review ? "Repetir repaso" : "Volver a jugar") + '</button>' +
+      (game.type === "arcade" && !attempts.review ? '<a href="#minijuegos/' + game.id + '/errores" class="button secondary">Jugar variante</a>' : "") +
       (attempts.review ? '<a href="#minijuegos/errores" class="button secondary">Volver a mis errores</a>' :
         '<a href="#minijuegos" class="button secondary">Ver minijuegos</a>') + '</div></section>';
   }
@@ -342,7 +350,11 @@ const miniGames = (() => {
     if (variant === "repetir") {
       begin(item.game);
       history.replaceState(history.state, "", "#minijuegos/" + id);
-    } else if (attempts?.id !== id || attempts.review !== review) begin(item.game, true, review);
+    } else if (attempts?.id !== id || attempts.review !== review) {
+      const saved = arcadeAttempts.get(attemptKey(id, review));
+      if (saved) attempts = saved;
+      else begin(item.game, true, review);
+    }
     const { game } = attempts;
     const { area } = item;
     if (attempts.done) return result(game, area);
@@ -397,7 +409,15 @@ const miniGames = (() => {
         active.correct = false;
         active.advisory = true;
         active.note = outcome?.message ?? "";
-        render(focus);
+        const target = outcome?.focus ?? focus;
+        render(target);
+        if (target && matchMedia("(max-width: 750px)").matches) {
+          const control = document.querySelector(target);
+          if (active.id === "huellas-arcade") (control?.closest(".arcade-reader") ?? control)?.scrollIntoView({ block: "center" });
+          else if (active.id === "auditoria-pixel" && outcome?.focus) {
+            (control?.closest(".arcade-journal") ?? control)?.scrollIntoView({ block: "center" });
+          }
+        }
       }
     }
     const outcome = active.simulation.act(action, value);
@@ -457,7 +477,7 @@ const miniGames = (() => {
           (arcadeValue === undefined ? "" : '[data-arcade-value="' + CSS.escape(arcadeValue) + '"]');
         const nextControl = {
           station: "[data-arcade-keyboard]", load: '[data-arcade-action="scan"]',
-          scan: '[data-arcade-action="deliver"]:not(:disabled)', unload: '[data-arcade-action="load"]',
+          scan: '.arcade-digests', unload: '[data-arcade-action="load"]',
           deliver: '[data-arcade-action="load"]'
         };
         play(arcadeAction, arcadeValue, save, render, nextControl[arcadeAction] ?? focus + ":not(:disabled)");

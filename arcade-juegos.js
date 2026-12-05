@@ -35,17 +35,23 @@ const arcadeGames = (() => {
     const initial = review ? [false, true, true, false] : [true, true, false, false];
     let rules = [...initial];
     let readings = null;
+    const tested = new Set();
     function body() {
       return '<div class="arcade-field arcade-switchboard"><p class="arcade-instruction">Mantén las conexiones de trabajo y la salida a Internet. Impide que la red de ' +
         escapeHtml(routes[1][0].toLowerCase()) + " llegue a " + escapeHtml(routes[1][1]) + ".</p>" +
-        '<div class="arcade-routes">' + routes.map(([source, destination], index) => {
+        '<div class="arcade-routes">' + routes.map(([source, destination, shouldPass], index) => {
           const reading = readings?.[index];
           return '<div class="arcade-route"><span class="arcade-device">' + escapeHtml(source) + '</span><span class="arcade-wire" aria-hidden="true"></span>' +
-            button("rule", index, rules[index] ? "Permitir" : "Bloquear", { pressed: rules[index], classes: "route-gate" }) +
+            button("rule", index, rules[index] ? "Permitir" : "Bloquear", {
+              pressed: rules[index], classes: "route-gate",
+              ariaLabel: (rules[index] ? "Permitir" : "Bloquear") + " · " + source + " a " + destination
+            }) +
             '<span class="arcade-wire" aria-hidden="true"></span><span class="arcade-device">' + escapeHtml(destination) + "</span>" +
-            (reading ? status(reading.allowed ? "Paquete entregado" : "Paquete bloqueado", reading.matches ? "good" : "bad") : status("Sin probar")) + "</div>";
+            '<div class="arcade-route-result">' +
+            (reading ? status(reading.allowed ? "Paquete entregado" : "Paquete bloqueado", reading.matches ? "good" : "bad") : status("Sin probar")) +
+            (reading && !reading.matches ? '<small>Se esperaba ' + (shouldPass ? "permitir" : "bloquear") + "</small>" : "") + "</div></div>";
         }).join("") + "</div>" +
-        next(readings ? "Compara lo que pasó en cada conexión con el objetivo." : "Envía cuatro paquetes sintéticos para probar tus reglas.", "Simular tráfico", "probe") + "</div>";
+        next(readings ? readings.filter(item => item.matches).length + " de 4 rutas correctas" : "Envía cuatro paquetes de prueba después de ajustar las reglas.", "Simular tráfico", "probe") + "</div>";
     }
 
     function act(action, value) {
@@ -54,9 +60,15 @@ const arcadeGames = (() => {
         readings = null;
       }
       if (action === "probe") {
+        const key = rules.map(Number).join("");
+        const repeated = tested.has(key);
+        tested.add(key);
         readings = routes.map(([, , shouldPass], index) => ({ allowed: rules[index], matches: rules[index] === shouldPass }));
         const failures = readings.filter(item => !item.matches).length;
-        if (failures) return fault(failures + " de 4 rutas incumplen el objetivo. Ajusta las compuertas y vuelve a enviar tráfico.");
+        if (failures) {
+          const message = failures + " de 4 rutas incumplen el objetivo. Ajusta las compuertas y vuelve a enviar tráfico.";
+          return repeated ? note(message) : fault(message);
+        }
         return note("Los cuatro paquetes se comportaron como estaba previsto. Ya puedes aplicar las reglas.");
       }
       if (action === "confirm" && readings?.every(item => item.matches)) {
@@ -82,10 +94,11 @@ const arcadeGames = (() => {
     ];
     const walls = new Set(review ? ["3,1", "3,2", "3,3", "4,3"] : ["3,0", "3,1", "3,2", "4,2"]);
     const scope = review ? "Inventario: el personal puede acceder y el aula debe quedar fuera." : "Panel de gestión: solo el personal de administración debe poder entrar.";
-    const finding = review ? "Inventario: el perfil Aula alcanzaba el servicio." : "Panel: el perfil Invitados alcanzaba el servicio.";
+    const profiles = review ? { staff: "Personal", guest: "Aula" } : { staff: "Administración", guest: "Invitados" };
+    const measurements = { antes: {}, después: {} };
     let player = [0, 4];
     let stage = 0;
-    const objective = ["Recoge el alcance en el Archivo.", "Ve al Banco de pruebas y guarda el resultado inicial.", "Aplica la corrección aprobada en la Consola.", "Repite las dos comprobaciones en el Banco de pruebas.", "Entrega las evidencias en la Mesa de informes."];
+    const objective = ["Recoge el alcance en el Archivo.", "Comprueba los dos perfiles en el Banco de pruebas.", "Aplica la corrección aprobada en la Consola.", "Repite las dos pruebas en el Banco de pruebas.", "Entrega las evidencias en la Mesa de informes."];
     const reached = (a, b) => a[0] === b[0] && a[1] === b[1];
     const stationHere = () => stations.find(station => reached(station.at, player));
     const walkable = ([x, y]) => x >= 0 && x < width && y >= 0 && y < height && !walls.has(x + "," + y);
@@ -95,20 +108,16 @@ const arcadeGames = (() => {
         stage++;
         return note("Alcance guardado. " + scope);
       }
-      if (id === "bench" && stage === 1) {
-        stage++;
-        return note("Prueba inicial guardada. " + finding);
+      if (id === "bench" && (stage === 1 || stage === 3)) {
+        return { message: "Comprueba el acceso de cada perfil y guarda el resultado.", focus: '[data-arcade-action="measure"]:not(:disabled)' };
       }
       if (id === "console" && stage === 2) {
         stage++;
         return note("Corrección aplicada. La prueba posterior debe comprobar el acceso permitido y el denegado.");
       }
-      if (id === "bench" && stage === 3) {
-        stage++;
-        return note("Resultados guardados. El perfil autorizado entra y el perfil ajeno queda bloqueado.");
-      }
       if (id === "desk" && stage === 4) {
-        return win(scope, finding, "Prueba de cierre: conexión autorizada admitida y conexión ajena denegada.");
+        return win(scope, profiles.guest + " tenía acceso en la prueba inicial.", "Después del cambio, " + profiles.staff +
+          " conservó el acceso y " + profiles.guest + " quedó bloqueado.");
       }
       return note(objective[stage]);
     }
@@ -134,6 +143,17 @@ const arcadeGames = (() => {
     }
 
     function act(action, value) {
+      if (action === "measure" && stationHere()?.id === "bench" && (stage === 1 || stage === 3) && Object.hasOwn(profiles, value)) {
+        const phase = stage === 1 ? "antes" : "después";
+        const log = measurements[phase];
+        if (Object.hasOwn(log, value)) return;
+        log[value] = value === "staff" || stage === 1;
+        if (Object.keys(log).length === 2) {
+          stage++;
+          return { message: "Las dos pruebas quedaron anotadas. " + objective[stage], focus: "[data-arcade-keyboard]" };
+        }
+        return { message: "Resultado guardado en el cuaderno.", focus: '[data-arcade-action="measure"]:not(:disabled)' };
+      }
       if (action === "move" && Object.hasOwn(directions, value)) {
         const [dx, dy] = directions[value];
         const dest = [player[0] + dx, player[1] + dy];
@@ -150,12 +170,21 @@ const arcadeGames = (() => {
     }
 
     function body() {
+      const currentTests = stationHere()?.id === "bench" && (stage === 1 || stage === 3) ? measurements[stage === 1 ? "antes" : "después"] : null;
+      const label = allowed => allowed === undefined ? "Pendiente" : allowed ? "Permitido" : "Bloqueado";
       return '<div class="arcade-field arcade-audit"><p class="arcade-instruction" aria-live="polite">' + escapeHtml(objective[stage]) + '</p>' +
+        '<div class="arcade-workspace">' +
         '<div class="arcade-map" tabindex="0" data-arcade-keyboard aria-label="Sala de auditoría. Usa las flechas para moverte y E para interactuar." aria-describedby="arcade-map-help">' +
         '<canvas width="256" height="160" aria-hidden="true"></canvas>' + stations.map(station =>
           '<div class="arcade-map-pin" style="--column:' + station.at[0] + ";--row:" + station.at[1] + '">' +
           button("station", station.id, station.name, { classes: stationHere()?.id === station.id ? "is-current" : "" }) + "</div>"
-        ).join("") + '</div><div class="arcade-console"><p id="arcade-map-help">Flechas o WASD para caminar. Pulsa E o toca una estación para usarla.</p>' +
+        ).join("") + '</div><section class="arcade-journal"><h2>Cuaderno de evidencias</h2>' +
+        '<table class="arcade-checks"><thead><tr><th scope="col">Perfil</th><th scope="col">Antes</th><th scope="col">Después</th></tr></thead><tbody>' +
+        Object.entries(profiles).map(([id, name]) => '<tr><th scope="row">' + escapeHtml(name) + '</th><td>' +
+          label(measurements.antes[id]) + '</td><td>' + label(measurements.después[id]) + '</td></tr>').join("") + '</tbody></table>' +
+        (currentTests ? '<div class="arcade-buttons">' + Object.entries(profiles).map(([id, name]) =>
+          button("measure", id, "Probar acceso de " + name, { disabled: Object.hasOwn(currentTests, id) })).join("") + "</div>" : "") +
+        '</section></div><div class="arcade-console"><p id="arcade-map-help">Flechas o WASD para caminar. Pulsa E o toca una estación para usarla.</p>' +
         button("interact", undefined, "Interactuar", { classes: "is-primary", disabled: !stationHere() }) + "</div></div>";
     }
 
@@ -203,7 +232,8 @@ const arcadeGames = (() => {
       box("#f2f6d5", x + 17, y + 23, 4, 4);
     }
 
-    return { body, act, paint, snapshot: () => ({ posición: player, paso: stage, objetivo: objective[stage], obstáculos: [...walls], coordenadas: "origen arriba a la izquierda; x hacia la derecha e y hacia abajo" }) };
+    return { body, act, paint, snapshot: () => ({ posición: player, paso: stage, objetivo: objective[stage], mediciones: measurements,
+      obstáculos: [...walls], coordenadas: "origen arriba a la izquierda; x hacia la derecha e y hacia abajo" }) };
   }
 
   function incident(review) {
@@ -213,6 +243,12 @@ const arcadeGames = (() => {
     let selected = review ? 2 : 1;
     let turns = 0;
     let recovered = 0;
+    const journal = ["Turno 0 · Alerta en " + names[selected] + "."];
+    function record(event) {
+      journal.push("Turno " + turns + " · " + event);
+      if (journal.length > 6) journal.shift();
+    }
+
     function body() {
       const node = systems[selected];
       return '<div class="arcade-field"><p class="arcade-instruction">Aísla el origen para frenar la propagación. Restaura los equipos afectados y devuelve el servicio a toda la red.</p>' +
@@ -227,7 +263,9 @@ const arcadeGames = (() => {
         '<br>Cada acción operativa consume un turno.</p><div class="arcade-buttons">' +
         button("isolate", undefined, node.isolated ? "Reconectar" : "Aislar", { classes: "is-primary" }) +
         button("restore", undefined, "Restaurar imagen limpia", { disabled: !node.isolated || !node.infected }) +
-        button("wait", undefined, "Avanzar turno") + "</div></div></div>";
+        button("wait", undefined, "Avanzar turno") + '</div></div><section class="arcade-journal"><h2>Bitácora del incidente</h2>' +
+        '<ol class="arcade-events" aria-label="Últimos seis eventos">' + journal.map(entry => "<li>" + escapeHtml(entry) + "</li>").join("") +
+        "</ol></section></div>";
     }
 
     function act(action, value) {
@@ -237,12 +275,16 @@ const arcadeGames = (() => {
       }
       if (!["isolate", "restore", "wait"].includes(action)) return;
       const node = systems[selected];
-      if (action === "isolate") node.isolated = !node.isolated;
-      if (action === "restore" && node.isolated && node.infected) {
+      if (action === "restore" && (!node.isolated || !node.infected)) return;
+      turns++;
+      if (action === "isolate") {
+        node.isolated = !node.isolated;
+        record((node.isolated ? "Aislamiento de " : "Reconexión de ") + node.name + ".");
+      } else if (action === "restore") {
         node.infected = false;
         recovered++;
-      }
-      turns++;
+        record("Imagen limpia restaurada en " + node.name + ".");
+      } else record("Se mantuvo la configuración de red.");
       const newHits = new Set();
       for (const [a, b] of links) {
         const first = systems[a];
@@ -254,20 +296,26 @@ const arcadeGames = (() => {
       if (systems.every(item => !item.infected && !item.isolated)) {
         return win(recovered + " equipos restaurados en " + turns + " turnos.", "Todos los equipos están limpios y conectados al cierre.");
       }
-      if (newHits.size) return fault("El incidente se propagó a " + [...newHits].map(index => names[index]).join(", ") + ". Aísla los nodos afectados.");
+      if (newHits.size) {
+        const event = "El incidente se propagó a " + [...newHits].map(index => names[index]).join(", ") + ".";
+        record(event);
+        return fault(event + " Aísla los nodos afectados.");
+      }
     }
-    return { body, act, snapshot: () => ({ turno: turns, seleccionado: selected, equipos: systems }) };
+    return { body, act, snapshot: () => ({ turno: turns, seleccionado: selected, equipos: systems, bitácora: journal }) };
   }
 
   function integrity(review) {
     const materials = review ? [
       ["Inventario", "restauracion: 7 discos", "restauracion: 7 discos"],
       ["Registro de turno", "guardia: noche", "guardia: mañana"],
-      ["Acta", "estado: firmada", "estado: firmada"]
+      ["Acta", "estado: firmada", "estado: firmada"],
+      ["Recuento de material", null, "cajas: 9"]
     ] : [
       ["Parte de turno", "estado: completo", "estado: completo"],
       ["Copia de citas", "citas: 18", "citas: 81"],
-      ["Inventario", "terminales: 6", "terminales: 6"]
+      ["Inventario", "terminales: 6", "terminales: 6"],
+      ["Listado de equipos", null, "equipos registrados: 12"]
     ];
     const packages = materials.map(([name, reference, received]) => ({ name, reference, received, location: "entry" }));
     let scan = null;
@@ -280,14 +328,17 @@ const arcadeGames = (() => {
     function body() {
       const loaded = current();
       return '<div class="arcade-field"><p class="arcade-instruction">Pulsa o arrastra un paquete al lector, mide su SHA-256 y llévalo a una bandeja.</p>' +
+        '<p class="arcade-count">' + packages.filter(item => Object.hasOwn(locationLabels, item.location)).length + " de " +
+        packages.length + " paquetes revisados</p>" +
         '<div class="arcade-parcels"><section><h2>Entrada</h2><div class="arcade-package-list">' +
         (packages.some(item => item.location === "entry") ? packages.map(({ name, location }, index) =>
           location === "entry" ? button("load", index, name, { disabled: Boolean(loaded), draggable: true, art: '<i class="pixel-token token-crate" aria-hidden="true"></i>' }) : ""
         ).join("") : '<p class="muted">Entrada vacía</p>') + '</div></section><section class="arcade-reader" data-arcade-drop="load"><h2>Lector SHA-256</h2>' +
         (loaded ? '<p class="arcade-reader-file"' + (scan ? ' draggable="true" data-arcade-drag="deliver"' : "") + '><strong>' +
           escapeHtml(loaded.name) + "</strong><code>" + escapeHtml(loaded.received) + "</code></p>" : '<p class="muted">Lector vacío</p>') +
-        (scan ? '<dl class="arcade-digests"><dt>Referencia recibida por un canal de confianza</dt><dd><code>' + scan.reference +
-          '</code></dd><dt>Huella del archivo recibido</dt><dd><code>' + scan.actual + '</code></dd></dl>' : "") +
+        (scan ? '<dl class="arcade-digests" tabindex="-1"><dt>Referencia independiente</dt><dd>' +
+          (scan.reference ? "<code>" + scan.reference + "</code>" : status("Sin referencia de confianza", "bad")) +
+          '</dd><dt>Huella del archivo recibido</dt><dd><code>' + scan.actual + '</code></dd></dl>' : "") +
         '<div class="arcade-buttons">' + button("scan", undefined, "Medir huella", { classes: "is-primary", disabled: !loaded || Boolean(scan) || scanning }) +
         button("unload", undefined, "Volver a entrada", { disabled: !loaded || scanning }) + "</div></section>" +
         '<section><h2>Bandejas</h2><div class="arcade-package-list">' +
@@ -309,15 +360,18 @@ const arcadeGames = (() => {
       }
       if (action === "scan" && !scan) {
         scanning = true;
-        return Promise.all([digest(loaded.reference), digest(loaded.received)]).then(([reference, actual]) => {
+        const expected = loaded.reference === null ? null : digest(loaded.reference);
+        return Promise.all([expected, digest(loaded.received)]).then(([reference, actual]) => {
           scan = { reference, actual };
+          if (!reference) return note("Necesitas una referencia fiable para validar la integridad del archivo.");
           return note(reference === actual ? "Las dos huellas coinciden." : "Las dos huellas son distintas.");
         }).catch(() => note("No se pudo calcular SHA-256. Abre el juego desde el enlace seguro del entrenador."))
           .finally(() => { scanning = false; });
       }
       if (action === "deliver" && scan && Object.hasOwn(locationLabels, value)) {
         const expected = scan.reference === scan.actual ? "accepted" : "held";
-        if (value !== expected) return fault("El paquete sigue en el lector. Compara la huella medida con la referencia.");
+        if (value !== expected) return fault(scan.reference ? "El paquete sigue en el lector. Compara la huella medida con la referencia." :
+          "El paquete sigue en el lector. Ponlo en cuarentena hasta conseguir una referencia fiable.");
         loaded.location = value;
         scan = null;
         if (packages.every(item => Object.hasOwn(locationLabels, item.location))) {
@@ -329,24 +383,31 @@ const arcadeGames = (() => {
   }
 
   function repairs(review) {
+    const size = 4;
+    const source = 4;
     const cells = [
-      null, { ports: [1, 2], links: 2, name: "Giro superior" }, { ports: [3], name: review ? "Inventario" : "Citas" },
-      { ports: [1], name: "Central", source: true }, { ports: [0, 2, 3], links: 3, name: "Derivador" }, null,
-      null, { ports: [0, 1], links: 2, name: "Giro inferior" }, { ports: [3], name: review ? "Telefonía" : "Archivos" }
+      null, { ports: [1, 2], rotate: true, name: "Curva de arriba" }, { ports: [1, 3], rotate: true, name: "Tramo recto" },
+      { ports: [3], name: review ? "Inventario" : "Citas" },
+      { ports: [1], name: "Central" }, { ports: [0, 2, 3], rotate: true, name: "Derivación" }, null, null,
+      null, { ports: [0, 1], rotate: true, name: "Curva izquierda" }, { ports: [2, 3], rotate: true, name: "Curva derecha" }, null,
+      null, null, { ports: [0, 1], rotate: true, name: "Curva final" }, { ports: [3], name: review ? "Telefonía" : "Archivos" }
     ];
-    const rotations = review ? { 1: 2, 4: 2, 7: 3 } : { 1: 1, 4: 3, 7: 2 };
+    const rotations = review ? { 1: 2, 2: 3, 5: 2, 9: 3, 10: 3, 14: 1 } : { 1: 1, 2: 1, 5: 3, 9: 2, 10: 1, 14: 3 };
+    const history = [];
+    let moves = 0;
     const ports = index => cells[index]?.ports.map(port => (port + (rotations[index] ?? 0)) % 4) ?? [];
     const cardinal = ["norte", "este", "sur", "oeste"];
-    const terminals = [2, 8];
+    const vectors = Object.values(directions);
+    const terminals = [3, 15];
     function powered() {
-      const live = new Set([3]);
+      const live = new Set([source]);
       for (const index of live) {
-        const x = index % 3;
-        const y = Math.floor(index / 3);
+        const x = index % size;
+        const y = Math.floor(index / size);
         for (const side of ports(index)) {
-          const [dx, dy] = Object.values(directions)[side];
-          if (x + dx < 0 || x + dx > 2 || y + dy < 0 || y + dy > 2) continue;
-          const other = index + dx + dy * 3;
+          const [dx, dy] = vectors[side];
+          if (x + dx < 0 || x + dx >= size || y + dy < 0 || y + dy >= size) continue;
+          const other = index + dx + dy * size;
           if (ports(other).includes((side + 2) % 4)) live.add(other);
         }
       }
@@ -355,33 +416,50 @@ const arcadeGames = (() => {
 
     function body() {
       const live = powered();
+      const online = terminals.filter(index => live.has(index)).length;
       return '<div class="arcade-field arcade-repair"><p class="arcade-instruction">Gira las piezas de cable para unir la central con los dos servicios. Los tramos conectados se iluminan al momento.</p>' +
         '<div class="arcade-circuit" aria-label="Tablero de conexiones">' + cells.map((cell, index) => {
           if (!cell) return '<div class="arcade-tile is-empty" aria-hidden="true"></div>';
           const connections = ports(index);
           const art = '<span class="arcade-pipe" aria-hidden="true"><i></i>' + connections.map(side => '<b class="pipe-at-' + side + '"></b>').join("") + "</span>";
           const style = "arcade-tile" + (live.has(index) ? " is-live" : "");
-          return cell.links ? button("rotate", index, cell.name, {
+          return cell.rotate ? button("rotate", index, cell.name, {
             classes: style, art, ariaLabel: cell.name + " · " + connections.map(side => cardinal[side]).join(", ")
           }) :
             '<div class="' + style + ' is-fixed">' + art + "<strong>" + escapeHtml(cell.name) + "</strong>" +
             status(live.has(index) ? "En línea" : "Sin señal", live.has(index) ? "good" : "bad") + "</div>";
-        }).join("") + "</div>" +
-        next(terminals.filter(index => live.has(index)).length + " de 2 servicios en línea", "Verificar servicio", "confirm", !terminals.every(index => live.has(index))) + "</div>";
+        }).join("") + '</div><div class="arcade-console"><p>' + online + " de 2 servicios en línea · " + moves +
+        (moves === 1 ? " giro" : " giros") + '</p><div class="arcade-buttons">' +
+        button("undo", undefined, "Deshacer giro", { disabled: !history.length }) +
+        button("confirm", undefined, "Verificar servicio", { classes: "is-primary", disabled: online !== terminals.length }) + "</div></div></div>";
     }
 
     function act(action, value) {
-      if (action === "rotate" && cells[value]?.links) rotations[value] = (rotations[value] + 1) % 4;
+      if (action === "rotate" && cells[value]?.rotate) {
+        history.push(value);
+        if (history.length > 50) history.shift();
+        rotations[value] = (rotations[value] + 1) % 4;
+        moves++;
+      }
+      if (action === "undo" && history.length) {
+        const last = history.pop();
+        rotations[last] = (rotations[last] + 3) % 4;
+        moves--;
+      }
       if (action === "confirm" && terminals.every(index => powered().has(index))) {
-        return win(cells[2].name + ": prueba de conexión correcta.", cells[8].name + ": prueba de conexión correcta.");
+        return win(...terminals.map(index => cells[index].name + " · Prueba de conexión correcta."), "Circuito resuelto en " + moves + " giros.");
       }
     }
-    return { body, act, snapshot: () => ({ giros: rotations, conectados: [...powered()], servicios: terminals.map(index => cells[index].name) }) };
+    return { body, act, snapshot: () => {
+      const live = powered();
+      return { giros: rotations, movimientos: moves, conectados: [...live], enLínea: terminals.filter(index => live.has(index)).length,
+        servicios: terminals.map(index => cells[index].name) };
+    } };
   }
 
   const entries = {
     MF0486_3: { id: "cortafuegos-arcade", title: "Cortafuegos de guardia", theme: "network", mechanic: "Red y permisos", description: "Acciona las compuertas y envía tráfico de prueba por la red de una clínica.", build: firewall, lesson: "Comprueba los accesos que deben seguir operativos y los accesos que deben quedar bloqueados." },
-    MF0487_3: { id: "auditoria-pixel", title: "Recoge el rastro", theme: "audit", mechanic: "Exploración", description: "Recorre la sala de auditoría y recoge una prueba antes y después de corregir el hallazgo.", build: audit, lesson: "Una prueba comparable antes y después permite comprobar si la corrección funciona." },
+    MF0487_3: { id: "auditoria-pixel", title: "Recoge el rastro", theme: "audit", mechanic: "Exploración", description: "Recorre la sala y compara el acceso de dos perfiles antes y después de corregir un fallo.", build: audit, lesson: "Una prueba comparable antes y después permite comprobar si la corrección funciona." },
     MF0488_3: { id: "contencion-arcade", title: "Corta la propagación", theme: "incident", mechanic: "Estrategia por turnos", description: "Aísla equipos afectados antes de que el problema se propague y recupera la red.", build: incident, lesson: "Aísla la actividad en curso antes de restaurar los equipos y reconectarlos." },
     MF0489_3: { id: "huellas-arcade", title: "Taller de huellas", theme: "integrity", mechanic: "Inspección de archivos", description: "Pasa paquetes por el lector SHA-256 y clasifícalos por lo que mida el equipo.", build: integrity, lesson: "Compara la huella del archivo recibido con una referencia obtenida por un canal de confianza." },
     MF0490_3: { id: "reconexion-arcade", title: "Reconecta el servicio", theme: "repair", mechanic: "Circuito de red", description: "Gira las piezas de cable hasta que la señal llegue a los dos servicios.", build: repairs, lesson: "Comprueba la conexión de cada servicio una vez restaurada la ruta." }
